@@ -1,0 +1,122 @@
+import { Transaction } from "../models/transaction.model";
+import { User } from "../models/user.model";
+import { runInTransaction } from "../utils/dbTransaction";
+import { notify } from "../utils/notify";
+import { emitToUser } from "./socket.service";
+import { calculateReferralBonus, MIN_DEPOSIT } from "../utils/feeCalculations";
+import { bumpAncestorReferralCounts } from "../utils/levels";
+import { HttpError } from "../utils/httpError";
+
+export const isFinalized = (txn: any): boolean => {
+  if (txn.status === "approved") return true;
+  if (txn.resolution === "admin_rejected") return true;
+  if (txn.status === "rejected" && txn.note?.includes("Cancelled by user")) return true;
+  return false;
+};
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+interface CreditOptions {
+  creditAmount?: number;
+  resolution?: "auto" | "admin_full" | "admin_partial";
+  resolvedBy?: string;
+}
+
+// Deposit credit karne ka wahid raasta (webhook, polling, admin approve teeno yahi use karte hain).
+// Wapas true tab deta hai jab asal mein credit hua; already-processed hone par false.
+export const creditDeposit = async (txnId: string, options: CreditOptions = {}): Promise<boolean> => {
+  let credited = false;
+  let creditedAmount = 0;
+  let requestedAmount = 0;
+  let userId = "";
+  let wasFirstDeposit = false;
+  let referrerNotice: { id: any; amount: number; name: string } | null = null;
+
+  await runInTransaction(async (session) => {
+    credited = false;
+    referrerNotice = null;
+
+    const txn = await Transaction.findById(txnId).session(session);
+    if (!txn || isFinalized(txn)) return;
+
+    const user = await User.findById(txn.userId).session(session);
+    if (!user) throw new HttpError(404, "User not found");
+
+    const creditAmount = round2(options.creditAmount ?? txn.amount);
+    if (!(creditAmount > 0) || creditAmount > txn.amount) throw new HttpError(400, "Invalid credit amount");
+
+    requestedAmount = txn.amount;
+    if (creditAmount !== txn.amount) {
+      txn.requestedAmount = txn.amount;
+      txn.amount = creditAmount;
+      txn.netAmount = creditAmount;
+    }
+    txn.status = "approved";
+    txn.resolution = options.resolution ?? "auto";
+    if (options.resolvedBy) txn.resolvedBy = options.resolvedBy as any;
+    txn.note = `${txn.note} | Credited`;
+    await txn.save({ session });
+
+    user.fundingBalance = (user.fundingBalance || 0) + creditAmount;
+    wasFirstDeposit = false;
+
+    // Pehli qualifying deposit (minimum $50) par 5% bonus — amount koi bhi ho
+    if (!user.firstDepositBonusGiven && creditAmount >= MIN_DEPOSIT) {
+      wasFirstDeposit = true;
+      user.firstDepositBonusGiven = true;
+
+      const bonus = round2(calculateReferralBonus(creditAmount));
+      user.fundingBalance += bonus;
+      await Transaction.create(
+        [{ userId: user._id, type: "deposit", amount: bonus, fee: 0, netAmount: bonus, status: "completed", toWallet: "funding", note: "Welcome bonus - first deposit" }],
+        { session }
+      );
+
+      if (user.referredBy) {
+        const referrer = await User.findById(user.referredBy).session(session);
+        if (referrer) {
+          referrer.fundingBalance = (referrer.fundingBalance || 0) + bonus;
+          await referrer.save({ session });
+          await Transaction.create(
+            [{ userId: referrer._id, type: "deposit", amount: bonus, fee: 0, netAmount: bonus, status: "completed", toWallet: "funding", note: `Referral bonus - ${user.fullName}'s first deposit` }],
+            { session }
+          );
+          referrerNotice = { id: referrer._id, amount: bonus, name: user.fullName };
+        }
+      }
+    }
+
+    await user.save({ session });
+    credited = true;
+    creditedAmount = creditAmount;
+    userId = user._id.toString();
+  });
+
+  if (!credited) return false;
+
+  // Notifications/level-updates transaction ke BAAD — retry hone par duplicate na hon
+  if (referrerNotice) {
+    const r = referrerNotice as { id: any; amount: number; name: string };
+    await notify(r.id, "Referral Bonus", `You earned $${r.amount.toFixed(2)} from ${r.name}'s first deposit`, "referral");
+  }
+  if (wasFirstDeposit) await bumpAncestorReferralCounts(userId, 1);
+
+  const updated = await User.findById(userId);
+  if (updated) {
+    emitToUser(userId, "wallet:update", {
+      fundingBalance: updated.fundingBalance,
+      tradingBalance: updated.tradingBalance,
+      pendingVolumeRemaining: updated.pendingVolumeRemaining,
+    });
+  }
+
+  await notify(
+    userId,
+    "Deposit Confirmed",
+    creditedAmount !== requestedAmount
+      ? `Your deposit of $${creditedAmount.toFixed(2)} has been credited (requested $${requestedAmount.toFixed(2)})`
+      : `Your deposit of $${creditedAmount.toFixed(2)} has been credited`,
+    "deposit"
+  );
+  return true;
+};
