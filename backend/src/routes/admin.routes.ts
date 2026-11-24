@@ -41,6 +41,7 @@ import { createAdmin, getAdmins, revokeAdmin } from "../controllers/admin/create
 import { getRevenue, resetRevenue } from "../controllers/admin/revenue.controller";
 import { getLevelCounts, getLevelAchievements } from "../controllers/admin/levels.controller";
 import { getAvatarSales, resetAvatarRevenue } from "../controllers/admin/avatarSales.controller";
+import { getDashboardStats, getCashflow } from "../controllers/admin/dashboard.controller";
 
 import { getAllBannersAdmin, uploadBanner, toggleBannerActive, deleteBanner } from "../controllers/admin/banner.controller";
 import multer from "multer";
@@ -73,6 +74,8 @@ router.post("/kyc/advance/:id/reject", rejectAdvanceKyc);
 router.get("/revenue", getRevenue);
 router.get("/levels", getLevelCounts);
 router.get("/avatar-sales", getAvatarSales);
+router.get("/dashboard/stats", getDashboardStats);
+router.get("/dashboard/cashflow", getCashflow);
 router.post("/avatar-sales/reset", requireMainAdmin, resetAvatarRevenue);
 router.get("/levels/:level", getLevelAchievements);
 router.post("/revenue/reset", requireMainAdmin, resetRevenue);

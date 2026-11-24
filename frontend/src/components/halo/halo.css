@@ -1,0 +1,100 @@
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap");
+
+.halo {
+  --bg: #07080b; --text: #f2f3f7; --muted: #9a9fb0; --faint: #646a7b;
+  --line: rgba(255,255,255,.075); --line-2: rgba(255,255,255,.14);
+  --surface: rgba(20,22,29,.56); --surface-2: rgba(255,255,255,.045); --surface-3: rgba(255,255,255,.085);
+  --solid: #13151b; --solid-2: #1b1e26;
+  --blur: 26px; --sat: 160%;
+  --shadow: 0 24px 60px -28px rgba(0,0,0,.8); --hl: inset 0 1px 0 rgba(255,255,255,.06);
+  --accent: #4c8dff; --on-accent: #fff;
+  --green: #30d158; --red: #ff453a; --amber: #ffb340;
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "Geist Mono", ui-monospace, Menlo, Consolas, monospace;
+  --ease: cubic-bezier(.2,.8,.2,1); --spring: cubic-bezier(.32,1.28,.55,1);
+  position: relative; min-height: 100%;
+  background: var(--bg); color: var(--text); font-family: var(--font);
+  color-scheme: dark;
+}
+.halo.light {
+  --bg: #eceef3; --text: #14161c; --muted: #5c6273; --faint: #8a90a0;
+  --line: rgba(20,24,40,.08); --line-2: rgba(20,24,40,.15);
+  --surface: rgba(255,255,255,.6); --surface-2: rgba(20,24,40,.04); --surface-3: rgba(20,24,40,.075);
+  --solid: #ffffff; --solid-2: #f5f6f9;
+  --shadow: 0 24px 50px -30px rgba(30,40,70,.35); --hl: inset 0 1px 0 rgba(255,255,255,.75);
+  color-scheme: light;
+}
+.halo.clear { --surface: rgba(255,255,255,.035); --blur: 14px; }
+.halo.light.clear { --surface: rgba(255,255,255,.3); }
+.halo.reduce { --surface: var(--solid); --blur: 0px; }
+
+.halo-wall { position: fixed; inset: 0; z-index: 0; pointer-events: none; animation: halo-fade .9s ease both; }
+@keyframes halo-fade { from { opacity: 0; } to { opacity: 1; } }
+.halo-app { position: relative; z-index: 1; }
+
+.halo .glass {
+  background: var(--surface);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  border: 1px solid var(--line); box-shadow: var(--hl), var(--shadow); border-radius: 22px;
+}
+
+/* ---- Purani Tailwind classes ko naye theme mein badalna (admin pages bina dobara likhe) ---- */
+.halo .bg-white {
+  background: var(--surface) !important;
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+}
+.halo .bg-slate-50, .halo .bg-slate-100 { background: var(--surface-2) !important; }
+.halo .bg-slate-300 { background: transparent !important; }
+.halo .text-slate-900, .halo .text-slate-800, .halo .text-slate-700 { color: var(--text) !important; }
+.halo .text-slate-600, .halo .text-slate-500 { color: var(--muted) !important; }
+.halo .text-slate-400, .halo .text-slate-300 { color: var(--faint) !important; }
+.halo .border-slate-100, .halo .border-slate-50 { border-color: var(--line) !important; }
+.halo .border-slate-200 { border-color: var(--line-2) !important; }
+.halo .divide-slate-100 > * + * { border-color: var(--line) !important; }
+.halo .shadow-sm { box-shadow: var(--hl), var(--shadow) !important; }
+
+.halo .bg-green-50  { background: color-mix(in oklab, var(--green) 15%, transparent) !important; }
+.halo .bg-red-50    { background: color-mix(in oklab, var(--red) 15%, transparent) !important; }
+.halo .bg-orange-50, .halo .bg-amber-50 { background: color-mix(in oklab, var(--amber) 16%, transparent) !important; }
+.halo .bg-blue-50   { background: color-mix(in oklab, var(--accent) 16%, transparent) !important; }
+.halo .bg-purple-50, .halo .bg-indigo-50, .halo .bg-cyan-50, .halo .bg-yellow-50 {
+  background: color-mix(in oklab, var(--accent) 12%, transparent) !important;
+}
+
+.halo .bg-blue-600 { background: var(--accent) !important; }
+.halo .text-blue-600 { color: var(--accent) !important; }
+.halo .hover\:bg-blue-700:hover { background: color-mix(in oklab, var(--accent) 86%, #fff) !important; }
+
+.halo input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+.halo select,
+.halo textarea {
+  background: var(--surface-2); color: var(--text); border-color: var(--line-2);
+}
+.halo input::placeholder, .halo textarea::placeholder { color: var(--faint); }
+.halo select option { background: var(--solid); color: var(--text); }
+
+/* ---- Dynamic island ---- */
+.halo .island {
+  position: fixed; top: 14px; left: 50%; z-index: 80;
+  transform: translateX(-50%) scale(.6); opacity: 0; pointer-events: none;
+  width: 120px; height: 36px; border-radius: 22px; background: #000; color: #fff; overflow: hidden;
+  transition: width .55s var(--spring), height .55s var(--spring), opacity .3s, transform .55s var(--spring);
+  box-shadow: 0 18px 40px -14px rgba(0,0,0,.7), inset 0 0 0 1px rgba(255,255,255,.07);
+}
+.halo .island.on { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; }
+.halo .isl-toast {
+  position: absolute; left: 0; top: 0; width: max-content; max-width: calc(100vw - 32px);
+  display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 7px; font-size: 13px; font-weight: 500;
+  animation: halo-isl-in .45s .08s var(--spring) both;
+}
+@keyframes halo-isl-in { from { opacity: 0; filter: blur(8px); transform: scale(.9); } to { opacity: 1; filter: none; transform: none; } }
+.halo .isl-toast .ti { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.halo .isl-toast .tt { max-width: min(320px, calc(100vw - 150px)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 6px; }
+.halo .isl-undo { border: 0; background: rgba(255,255,255,.14); color: #fff; font-size: 12px; font-weight: 600; height: 26px; padding: 0 12px; border-radius: 999px; cursor: pointer; }
+.halo .isl-undo:hover { background: rgba(255,255,255,.24); }
+
+@media (prefers-reduced-motion: reduce) {
+  .halo *, .halo *::before, .halo *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
