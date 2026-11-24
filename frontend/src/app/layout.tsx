@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
+import AppFrame from "@/components/halo/AppFrame";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
@@ -26,11 +27,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className={`${inter.variable} font-sans antialiased`} suppressHydrationWarning>
         <ServiceWorkerRegister />
-        <div className="h-dvh w-full flex justify-center bg-slate-300 overflow-hidden">
-          <div className="w-full max-w-[430px] h-full bg-slate-50 shadow-2xl relative overflow-y-auto">
-            <Providers>{children}</Providers>
-          </div>
-        </div>
+        <Providers>
+          <AppFrame>{children}</AppFrame>
+        </Providers>
       </body>
     </html>
   );

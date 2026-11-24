@@ -114,7 +114,7 @@ export const followSignal = async (req: AuthRequest, res: Response) => {
 
   const entryPrice = await getPrice(signal.coin);
   const marginAmount = calculateCopyTradeProfit(tradingBalance);
-  const profitAmount = marginAmount * ESTIMATED_ROI_PERCENT;
+  const profitAmount = roundMoney(marginAmount * ESTIMATED_ROI_PERCENT);
   const expiresAt = new Date(Date.now() + signal.durationMinutes * 60 * 1000);
 
   const order = await Order.create({

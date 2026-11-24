@@ -3,26 +3,46 @@
 import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useAuthStore } from "@/store/authStore";
+import { useHalo } from "@/store/haloStore";
 import { apiClient } from "@/lib/apiClient";
 import { connectSocket, disconnectSocket } from "@/lib/socket";
 import { unsubscribeFromPush } from "@/lib/push";
-import {
-  DashboardIcon,
-  UsersIcon,
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ShieldIcon,
-  SignalIcon,
-  LogoutIcon,
-  BellIcon,
-  CoinIcon,
-  CrownIcon,
-  ImageIcon,
-  BadgeIcon,
-} from "@/components/icons";
-import Link from "next/link";
 import Logo from "@/components/Logo";
+import HaloRoot from "@/components/halo/HaloRoot";
+import Island, { islandToast } from "@/components/halo/Island";
+import HIcon from "@/components/halo/HIcon";
+import "@/components/halo/halo-shell.css";
+
+interface NavItem {
+  href: string;
+  label: string;
+  icon: string;
+}
+
+const BASE_NAV: NavItem[] = [
+  { href: "/admin/dashboard", label: "Dashboard", icon: "dash" },
+  { href: "/admin/users", label: "Users", icon: "users" },
+  { href: "/admin/withdrawals", label: "Withdrawals", icon: "up" },
+  { href: "/admin/kyc", label: "Verification", icon: "shield" },
+  { href: "/admin/signals", label: "Signals", icon: "signal" },
+  { href: "/admin/levels", label: "Levels", icon: "badge" },
+  { href: "/admin/avatars", label: "Avatars", icon: "image" },
+];
+
+const MAIN_NAV: NavItem[] = [
+  { href: "/admin/deposits", label: "Deposits", icon: "down" },
+  { href: "/admin/revenue", label: "Revenue", icon: "revenue" },
+  { href: "/admin/referral-tree", label: "Team tree", icon: "tree" },
+  { href: "/admin/salary", label: "Salary", icon: "coin" },
+  { href: "/admin/broadcast", label: "Broadcast", icon: "bell" },
+  { href: "/admin/banners", label: "Banners", icon: "image" },
+  { href: "/admin/logs", label: "Logs", icon: "logs" },
+  { href: "/admin/admins", label: "Admins", icon: "crown" },
+];
+
+const SETTINGS_NAV: NavItem = { href: "/admin/settings", label: "Settings", icon: "settings" };
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -33,6 +53,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const setAccessToken = useAuthStore((s) => s.setAccessToken);
   const setUser = useAuthStore((s) => s.setUser);
   const logout = useAuthStore((s) => s.logout);
+  const mode = useHalo((s) => s.mode);
+  const setHalo = useHalo((s) => s.set);
   const [checked, setChecked] = useState(false);
 
   const { data: unread } = useQuery<{ count: number }>({
@@ -73,11 +95,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     const socket = connectSocket(accessToken);
 
-    socket.on("notification:new", () => {
+    socket.on("notification:new", (n: any) => {
       queryClient.invalidateQueries({ queryKey: ["adminPendingWithdrawals"] });
       queryClient.invalidateQueries({ queryKey: ["adminPendingKyc"] });
       queryClient.invalidateQueries({ queryKey: ["adminUnderpaid"] });
       queryClient.invalidateQueries({ queryKey: ["adminUnreadCount"] });
+      queryClient.invalidateQueries({ queryKey: ["adminDashStats"] });
+      // Naya alert island mein
+      islandToast({ text: n?.title ? `${n.title}${n.message ? " · " + n.message : ""}` : "New notification", ms: 4500 });
     });
 
     return () => {
@@ -95,97 +120,72 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
   };
 
-  if (!checked) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-slate-400 text-sm">Loading...</p>
-      </div>
-    );
-  }
-
   const isMainAdmin = user?.role === "main_admin";
-
-  const baseNavItems = [
-    { href: "/admin/dashboard", label: "Home", icon: DashboardIcon },
-    { href: "/admin/users", label: "Users", icon: UsersIcon },
-    { href: "/admin/withdrawals", label: "Withdrawals", icon: ArrowUpIcon },
-    { href: "/admin/kyc", label: "KYC", icon: ShieldIcon },
-    { href: "/admin/signals", label: "Signals", icon: SignalIcon },
-    { href: "/admin/levels", label: "Levels", icon: BadgeIcon },
-    { href: "/admin/avatars", label: "Avatars", icon: ImageIcon },
-  ];
-
-  const mainAdminOnlyItems = [
-    { href: "/admin/deposits", label: "Deposits", icon: ArrowDownIcon },
-    { href: "/admin/referral-tree", label: "Tree", icon: UsersIcon },
-    { href: "/admin/salary", label: "Salary", icon: CoinIcon },
-    { href: "/admin/broadcast", label: "Broadcast", icon: BellIcon },
-    { href: "/admin/banners", label: "Banners", icon: ImageIcon },
-    { href: "/admin/logs", label: "Logs", icon: ShieldIcon },
-    { href: "/admin/admins", label: "Admins", icon: CrownIcon },
-  ];
-
-  const navItems = isMainAdmin ? [...baseNavItems, ...mainAdminOnlyItems] : baseNavItems;
+  const nav = [...BASE_NAV, ...(isMainAdmin ? MAIN_NAV : []), SETTINGS_NAV];
+  const isDash = pathname === "/admin/dashboard";
 
   return (
-    <div className="pb-20">
-      <div className="flex justify-between items-center px-4 pt-4 pb-2">
-        <div className="flex items-center gap-3">
-          <Logo size={36} />
-          <div>
-            <p className="text-slate-400 text-xs">{isMainAdmin ? "Main Admin Panel" : "Manager Panel"}</p>
-            <p className="font-semibold text-slate-900 text-sm">{user?.fullName}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <button onClick={() => router.push("/admin/notifications")} className="relative text-slate-500">
-            <BellIcon />
-            {(unread?.count || 0) > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white" />
-            )}
-          </button>
-          <button onClick={handleLogout} className="text-red-500">
-            <LogoutIcon />
-          </button>
-        </div>
-      </div>
+    <HaloRoot>
+      <Island />
 
-      <main>{children}</main>
+      {!checked ? (
+        <div className="flex items-center justify-center" style={{ height: "100dvh", color: "var(--muted)", fontSize: 14 }}>
+          Loading...
+        </div>
+      ) : (
+        <>
+          <aside className="h-rail glass" aria-label="Admin navigation">
+            <div className="h-logo">
+              <Logo size={38} />
+            </div>
+            <nav className="h-nav">
+              {nav.map((item) => {
+                const active = pathname === item.href || pathname.startsWith(item.href + "/");
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={item.label}
+                    aria-label={item.label}
+                    className={`h-btn${active ? " on" : ""}`}
+                  >
+                    <HIcon name={item.icon} />
+                  </Link>
+                );
+              })}
+            </nav>
+          </aside>
 
-      <div className="fixed bottom-0 w-full max-w-[430px] bg-white border-t border-slate-100 shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
-        <nav
-          className={`no-scrollbar flex overflow-x-auto py-2.5 ${
-            isMainAdmin ? "justify-start" : "justify-around"
-          }`}
-        >
-          {navItems.map(({ href, label, icon: Icon }) => {
-            const active = pathname === href;
-            return (
-              <Link
-                key={href}
-                href={href}
-                className="flex flex-col items-center gap-1.5 py-1.5 px-4 shrink-0"
-              >
-                <div className="w-6 h-6">
-                  <Icon active={active} />
-                </div>
-                <span
-                  className={`whitespace-nowrap text-xs ${
-                    active ? "text-blue-600 font-medium" : "text-slate-400"
-                  }`}
-                >
-                  {label}
-                </span>
-              </Link>
-            );
-          })}
-        </nav>
-        {isMainAdmin && (
-          <div className="text-center pb-1">
-            <span className="text-[9px] text-slate-300">← swipe for more →</span>
+          <div className="h-mlogo">
+            <Logo size={34} />
           </div>
-        )}
-      </div>
-    </div>
+
+          <div className="h-top glass">
+            <button className="h-icon" title="Search users" aria-label="Search users" onClick={() => router.push("/admin/users")}>
+              <HIcon name="search" size={16} />
+            </button>
+            <button
+              className="h-icon"
+              title="Switch light or dark"
+              aria-label="Switch light or dark"
+              onClick={() => setHalo({ mode: mode === "light" ? "dark" : "light" })}
+            >
+              <HIcon name={mode === "dark" ? "sun" : "moon"} size={16} />
+            </button>
+            <button className="h-icon" title="Notifications" aria-label="Notifications" onClick={() => router.push("/admin/notifications")}>
+              <HIcon name="bell" size={17} />
+              {(unread?.count || 0) > 0 && <span className="h-dot" />}
+            </button>
+            <button className="h-icon" title="Log out" aria-label="Log out" onClick={handleLogout} style={{ color: "var(--red)" }}>
+              <HIcon name="logout" size={16} />
+            </button>
+          </div>
+
+          <main className="h-main">
+            <div className={isDash ? "h-wide" : "h-narrow"}>{children}</div>
+          </main>
+        </>
+      )}
+    </HaloRoot>
   );
 }
