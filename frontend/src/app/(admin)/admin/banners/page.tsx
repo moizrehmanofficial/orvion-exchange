@@ -72,7 +72,7 @@ function UploadForm({ type, onDone }: { type: "fixed" | "auto"; onDone: () => vo
         type="text"
         value={link}
         onChange={(e) => setLink(e.target.value)}
-        placeholder="https://..."
+        placeholder="https://... or /assets"
         className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 mb-6 text-sm"
       />
 

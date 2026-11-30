@@ -29,7 +29,7 @@ function PendingTab({ search }: { search: string }) {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery<Withdrawal[]>({
     queryKey: ["adminPendingWithdrawals", search],
-    queryFn: async () => (await apiClient.get(`/admin/withdrawals/pending?search=${search}`)).data,
+    queryFn: async () => (await apiClient.get(`/admin/withdrawals/pending?search=${encodeURIComponent(search)}`)).data,
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["adminPendingWithdrawals"] });
@@ -89,7 +89,7 @@ function HistoryTab({ search }: { search: string }) {
 
   const { data, isLoading } = useQuery<{ withdrawals: Withdrawal[]; page: number; totalPages: number }>({
     queryKey: ["adminWithdrawalHistory", search, page],
-    queryFn: async () => (await apiClient.get(`/admin/withdrawals/history?search=${search}&page=${page}&limit=20`)).data,
+    queryFn: async () => (await apiClient.get(`/admin/withdrawals/history?search=${encodeURIComponent(search)}&page=${page}&limit=20`)).data,
   });
 
   return (

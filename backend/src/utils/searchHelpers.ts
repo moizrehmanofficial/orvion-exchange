@@ -19,3 +19,9 @@ export const prefixRegex = (term: string) => ({
   $regex: `^${escapeRegex(term)}`,
   $options: "i",
 });
+// Safe page/limit from the query string: page >= 1, limit 1-100 (default 20)
+export const parsePagination = (page: unknown, limit: unknown) => {
+  const pageNum = Math.max(1, parseInt(String(page)) || 1);
+  const limitNum = Math.min(100, Math.max(1, parseInt(String(limit)) || 20));
+  return { pageNum, limitNum };
+};

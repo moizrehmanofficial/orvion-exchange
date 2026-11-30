@@ -16,8 +16,15 @@ export const createAdmin = async (req: AuthRequest, res: Response) => {
     return res.status(403).json({ message: "Only Main Admin can create admin accounts" });
   }
 
-  if (!fullName || !username || !email || !password) {
-    return res.status(400).json({ message: "fullName, username, email and password are required" });
+  if (
+    typeof fullName !== "string" || !fullName.trim() || fullName.length > 100 ||
+    typeof username !== "string" ||
+    typeof email !== "string" || email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+    typeof password !== "string" || password.length < 12 || password.length > 100
+  ) {
+    return res.status(400).json({
+      message: "Full name, username, a valid email and a password of 12-100 characters are required",
+    });
   }
 
   const cleanedUsername = username.toLowerCase().trim();

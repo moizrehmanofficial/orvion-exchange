@@ -41,3 +41,25 @@ export const sendOtpEmail = async (to: string, otp: string, purpose: string) => 
     console.log(`[DEV FALLBACK] OTP for ${to}: ${otp}`);
   }
 };
+// Sent when someone tries to register with an email that already has an account.
+// The page shows the same "OTP sent" message either way, so it does not reveal who is registered.
+export const sendAccountExistsEmail = async (to: string) => {
+  try {
+    await transporter.sendMail({
+      from: `"Orvion Exchange" <${process.env.EMAIL_FROM}>`,
+      to,
+      subject: "You already have an Orvion Exchange account",
+      html: `
+        <div style="font-family: sans-serif; max-width: 400px; margin: 0 auto;">
+          <h2>You already have an account</h2>
+          <p>Someone tried to register a new account with this email. This email is already registered.</p>
+          <p>If it was you, log in instead. If you forgot your password, use "Forgot password" on the login page.</p>
+          <p style="color: #888; font-size: 13px;">If this was not you, you can ignore this email.</p>
+        </div>
+      `,
+    });
+  } catch (err) {
+    console.error("Failed to send account-exists email:", (err as Error).message);
+    if (process.env.NODE_ENV !== "production") console.log(`[DEV FALLBACK] Account-exists email for ${to}`);
+  }
+};

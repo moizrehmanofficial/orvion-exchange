@@ -1,3 +1,4 @@
+import { parsePagination } from "../../utils/searchHelpers";
 import { Response } from "express";
 import { User } from "../../models/user.model";
 import { SalaryLog } from "../../models/salaryLog.model";
@@ -67,8 +68,7 @@ export const sendSalary = async (req: AuthRequest, res: Response) => {
 
 export const getSalaryHistory = async (req: AuthRequest, res: Response) => {
   const { page = "1", limit = "20" } = req.query;
-  const pageNum = parseInt(page as string);
-  const limitNum = parseInt(limit as string);
+  const { pageNum, limitNum } = parsePagination(page, limit);
 
   const total = await SalaryLog.countDocuments();
   const logs = await SalaryLog.find()

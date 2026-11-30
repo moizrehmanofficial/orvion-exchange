@@ -11,6 +11,7 @@ import { notifyAdmins } from "../utils/notifyAdmins";
 import { emitToUser } from "../services/socket.service";
 import { captureError } from "../config/sentry";
 import { checkTotpCode } from "../utils/totp";
+import { decryptSecret } from "../utils/secretBox";
 import { AuthRequest } from "../middleware/auth.middleware";
 
 const MAX_FUNDING_PASSWORD_ATTEMPTS = 5;
@@ -83,7 +84,7 @@ export const submitWithdrawal = async (req: AuthRequest, res: Response) => {
 
   // Users who turned on 2FA must also confirm every withdrawal with their authenticator code
   if (user.isTwoFAEnabled && user.twoFASecret) {
-    const codeOk = await checkTotpCode(user._id.toString(), user.twoFASecret, twoFACode);
+    const codeOk = await checkTotpCode(user._id.toString(), decryptSecret(user.twoFASecret), twoFACode);
     if (!codeOk) return res.status(400).json({ message: "Invalid or already used 2FA code" });
   }
 

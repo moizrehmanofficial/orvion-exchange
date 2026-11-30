@@ -3,7 +3,7 @@ import { User } from "../../models/user.model";
 import { logAdminAction } from "../../utils/logAdminAction";
 import { notify } from "../../utils/notify";
 import { getSignedR2Url } from "../../services/r2.service";
-import { prefixRegex, containsRegex, toSearchText } from "../../utils/searchHelpers";
+import { prefixRegex, containsRegex, toSearchText, parsePagination } from "../../utils/searchHelpers";
 import { emitToUser } from "../../services/socket.service";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
@@ -47,7 +47,8 @@ export const approveBasicKyc = async (req: AuthRequest, res: Response) => {
 
 export const rejectBasicKyc = async (req: AuthRequest, res: Response) => {
   const id = req.params.id as string;
-  const { reason } = req.body;
+  const rawReason = req.body?.reason;
+  const reason = typeof rawReason === "string" ? rawReason.trim().slice(0, 200) : "";
   const user = await User.findById(id);
   if (!user || user.basicVerificationStatus !== "pending") {
     return res.status(400).json({ message: "Not found or already processed" });
@@ -109,7 +110,8 @@ export const approveAdvanceKyc = async (req: AuthRequest, res: Response) => {
 
 export const rejectAdvanceKyc = async (req: AuthRequest, res: Response) => {
   const id = req.params.id as string;
-  const { reason } = req.body;
+  const rawReason = req.body?.reason;
+  const reason = typeof rawReason === "string" ? rawReason.trim().slice(0, 200) : "";
   const user = await User.findById(id);
   if (!user || user.advanceVerificationStatus !== "pending") {
     return res.status(400).json({ message: "Not found or already processed" });
@@ -126,8 +128,7 @@ export const rejectAdvanceKyc = async (req: AuthRequest, res: Response) => {
 
 export const getKycHistory = async (req: AuthRequest, res: Response) => {
   const { search, page = "1", limit = "20" } = req.query;
-  const pageNum = parseInt(page as string);
-  const limitNum = parseInt(limit as string);
+  const { pageNum, limitNum } = parsePagination(page, limit);
 
   const filter: any = {
     $and: [

@@ -205,7 +205,7 @@ function HistoryTab() {
 
   const { data, isLoading } = useQuery<{ deposits: Deposit[]; page: number; totalPages: number }>({
     queryKey: ["adminDeposits", search, page],
-    queryFn: async () => (await apiClient.get(`/admin/deposits?search=${search}&page=${page}&limit=20`)).data,
+    queryFn: async () => (await apiClient.get(`/admin/deposits?search=${encodeURIComponent(search)}&page=${page}&limit=20`)).data,
   });
 
   return (

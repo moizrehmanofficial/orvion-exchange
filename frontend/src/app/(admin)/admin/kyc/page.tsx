@@ -8,16 +8,6 @@ import TabBar from "@/components/TabBar";
 import Pagination from "@/components/Pagination";
 import ReviewActions from "@/components/ReviewActions";
 
-interface BasicItem {
-  _id: string;
-  uid: string;
-  fullName: string;
-  email: string;
-  basicPhone?: string;
-  basicCountry?: string;
-  basicAddress?: string;
-}
-
 interface AdvanceItem {
   _id: string;
   uid: string;
@@ -77,56 +67,11 @@ function Row({ label, value }: { label: string; value?: string }) {
   );
 }
 
-function BasicTab({ search }: { search: string }) {
-  const queryClient = useQueryClient();
-  const { data, isLoading } = useQuery<BasicItem[]>({
-    queryKey: ["adminPendingKyc", "basic", search],
-    queryFn: async () => (await apiClient.get(`/admin/kyc/basic/pending?search=${search}`)).data,
-  });
-
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["adminPendingKyc"] });
-  const approve = useMutation({
-    mutationFn: (id: string) => apiClient.post(`/admin/kyc/basic/${id}/approve`),
-    onSuccess: refresh,
-  });
-  const reject = useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      apiClient.post(`/admin/kyc/basic/${id}/reject`, { reason }),
-    onSuccess: refresh,
-  });
-
-  return (
-    <div>
-      {isLoading && <p className="text-slate-400 text-sm">Loading...</p>}
-      {!isLoading && data?.length === 0 && <p className="text-slate-400 text-sm">No pending basic verifications</p>}
-
-      {data?.map((u) => (
-        <div key={u._id} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-3">
-          <p className="font-semibold text-slate-900">{u.fullName}</p>
-          <p className="text-xs text-blue-600 font-mono">UID: {u.uid}</p>
-          <p className="text-xs text-slate-400 mb-3">{u.email}</p>
-
-          <Row label="Phone" value={u.basicPhone} />
-          <Row label="Country" value={u.basicCountry} />
-          <Row label="Address" value={u.basicAddress} />
-          <div className="mb-3" />
-
-          <ReviewActions
-            disabled={approve.isPending || reject.isPending}
-            onApprove={() => approve.mutate(u._id)}
-            onReject={(reason) => reject.mutate({ id: u._id, reason })}
-          />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function AdvanceTab({ search }: { search: string }) {
   const queryClient = useQueryClient();
   const { data, isLoading } = useQuery<AdvanceItem[]>({
     queryKey: ["adminPendingKyc", "advance", search],
-    queryFn: async () => (await apiClient.get(`/admin/kyc/advance/pending?search=${search}`)).data,
+    queryFn: async () => (await apiClient.get(`/admin/kyc/advance/pending?search=${encodeURIComponent(search)}`)).data,
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["adminPendingKyc"] });
@@ -187,7 +132,7 @@ function HistoryTab({ search }: { search: string }) {
 
   const { data, isLoading } = useQuery<{ users: HistoryItem[]; page: number; totalPages: number }>({
     queryKey: ["adminKycHistory", search, page],
-    queryFn: async () => (await apiClient.get(`/admin/kyc/history?search=${search}&page=${page}&limit=20`)).data,
+    queryFn: async () => (await apiClient.get(`/admin/kyc/history?search=${encodeURIComponent(search)}&page=${page}&limit=20`)).data,
   });
 
   return (

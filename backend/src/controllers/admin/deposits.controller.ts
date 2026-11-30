@@ -4,13 +4,12 @@ import { User } from "../../models/user.model";
 import { notify } from "../../utils/notify";
 import { logAdminAction } from "../../utils/logAdminAction";
 import { creditDeposit } from "../../services/depositCredit.service";
-import { prefixRegex, containsRegex, toSearchText } from "../../utils/searchHelpers";
+import { prefixRegex, containsRegex, toSearchText, parsePagination } from "../../utils/searchHelpers";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
 export const getDepositHistory = async (req: AuthRequest, res: Response) => {
   const { search, page = "1", limit = "20" } = req.query;
-  const pageNum = parseInt(page as string);
-  const limitNum = parseInt(limit as string);
+  const { pageNum, limitNum } = parsePagination(page, limit);
 
   const filter: any = { type: "deposit" };
 
@@ -88,7 +87,8 @@ export const approveUnderpaidDeposit = async (req: AuthRequest, res: Response) =
 
 export const rejectUnderpaidDeposit = async (req: AuthRequest, res: Response) => {
   const id = req.params.id as string;
-  const { reason } = req.body;
+  const rawReason = req.body?.reason;
+  const reason = typeof rawReason === "string" ? rawReason.trim().slice(0, 200) : "";
 
   const existing = await Transaction.findById(id);
   if (!existing || existing.type !== "deposit" || existing.status !== "underpaid") {

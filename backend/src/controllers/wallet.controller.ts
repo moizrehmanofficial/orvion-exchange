@@ -1,5 +1,6 @@
 import { Response } from "express";
 import { User } from "../models/user.model";
+import { Order } from "../models/order.model";
 import { Transaction } from "../models/transaction.model";
 import { runInTransaction } from "../utils/dbTransaction";
 import { emitToUser } from "../services/socket.service";
@@ -43,6 +44,10 @@ export const transfer = async (req: AuthRequest, res: Response) => {
       );
     } else {
       if (user.tradingBalance < amount) throw new HttpError(400, "Insufficient trading balance");
+
+      // The trading balance backs the open copy trades, so it stays locked until they close
+      const hasOpenTrade = await Order.exists({ userId: user._id, status: "active" }).session(session);
+      if (hasOpenTrade) throw new HttpError(400, "You have an open trade. You can transfer after it closes.");
 
       const { fee, netAmount } = calculateTransferFee(direction, amount, user.pendingVolumeRemaining);
 

@@ -89,13 +89,14 @@ function BasicForm({ onDone }: { onDone: () => void }) {
     const found: Record<string, string> = {};
     if (!fullName.trim()) found.fullName = "Required";
     if (!phone.trim()) found.phone = "Required";
+    else if (!/^[+\d\s()-]{6,30}$/.test(phone.trim())) found.phone = "Enter a valid phone number";
     if (!country.trim()) found.country = "Required";
     if (!address.trim()) found.address = "Required";
     setErrors(found);
     if (Object.keys(found).length === 0) mutation.mutate();
   };
 
-  const input = (key: string, label: string, value: string, set: (v: string) => void, type = "text") => (
+  const input = (key: string, label: string, value: string, set: (v: string) => void, max: number, type = "text") => (
     <Field label={label} error={errors[key]} className="mb-3">
       <Input
         type={type}
@@ -103,17 +104,17 @@ function BasicForm({ onDone }: { onDone: () => void }) {
         onChange={(e) => set(e.target.value)}
         error={!!errors[key]}
         className="bg-white"
-        maxLength={200}
+        maxLength={max}
       />
     </Field>
   );
 
   return (
     <form onSubmit={handleSubmit} noValidate>
-      {input("fullName", "Full name", fullName, setFullName)}
-      {input("phone", "Contact number", phone, setPhone, "tel")}
-      {input("country", "Country", country, setCountry)}
-      {input("address", "Address", address, setAddress)}
+      {input("fullName", "Full name", fullName, setFullName, 100)}
+      {input("phone", "Contact number", phone, setPhone, 30, "tel")}
+      {input("country", "Country", country, setCountry, 60)}
+      {input("address", "Address", address, setAddress, 300)}
       <Button type="submit" loading={mutation.isPending} className="mt-2">
         Submit basic verification
       </Button>

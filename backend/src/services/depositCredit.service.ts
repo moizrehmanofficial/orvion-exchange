@@ -9,6 +9,8 @@ import { HttpError } from "../utils/httpError";
 
 export const isFinalized = (txn: any): boolean => {
   if (txn.status === "approved") return true;
+  // creditDeposit always sets a resolution, so a deposit that has one was already credited
+  if (txn.resolution) return true;
   if (txn.resolution === "admin_rejected") return true;
   if (txn.status === "rejected" && txn.note?.includes("Cancelled by user")) return true;
   return false;

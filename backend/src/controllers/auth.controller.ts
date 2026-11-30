@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { User } from "../models/user.model";
 import { Session } from "../models/session.model";
 import { generateOtp, saveOtp, verifyOtp } from "../utils/otp";
-import { sendOtpEmail } from "../services/email.service";
+import { sendOtpEmail, sendAccountExistsEmail } from "../services/email.service";
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -14,6 +14,9 @@ import { AuthRequest } from "../middleware/auth.middleware";
 import { refreshCookieOptions, clearRefreshCookieOptions } from "../utils/cookies";
 
 const USERNAME_REGEX = /^[a-z0-9]{3,20}$/;
+
+// Compared against when the account does not exist, so a wrong email and a wrong password take the same time
+const DUMMY_HASH = bcrypt.hashSync("orvion-timing-equalizer", 10);
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Accept only a real string email. Objects such as {"$regex": ...} are rejected here
@@ -27,12 +30,16 @@ export const requestRegisterOtp = async (req: Request, res: Response) => {
   const email = cleanEmail(req.body?.email);
   if (!email) return res.status(400).json({ message: "Enter a valid email" });
 
+  // Same answer for a new and an already registered email, so nobody can check who has an account.
+  // The real owner of a registered email gets a "you already have an account" email instead of an OTP.
   const existing = await User.findOne({ email });
-  if (existing) return res.status(400).json({ message: "Email is already registered" });
-
-  const otp = generateOtp();
-  await saveOtp("register", email, otp);
-  await sendOtpEmail(email, otp, "register");
+  if (existing) {
+    await sendAccountExistsEmail(email);
+  } else {
+    const otp = generateOtp();
+    await saveOtp("register", email, otp);
+    await sendOtpEmail(email, otp, "register");
+  }
 
   res.json({ message: "OTP sent to your email" });
 };
@@ -59,6 +66,7 @@ export const verifyAndRegister = async (req: Request, res: Response) => {
 
   const existingUsername = await User.findOne({ username });
   if (existingUsername) return res.status(400).json({ message: "Username is already taken" });
+  if (await User.exists({ email })) return res.status(400).json({ message: "Invalid or expired OTP" });
 
   // Check the OTP last, so a validation error above does not waste the user's OTP
   const isValid = await verifyOtp("register", email, otp);
@@ -115,10 +123,8 @@ export const login = async (req: Request, res: Response) => {
 
   const clean = identifier.toLowerCase().trim();
   const user = await User.findOne({ $or: [{ email: clean }, { username: clean }] }).select("+password");
-  if (!user) return res.status(400).json({ message: "Invalid credentials" });
-
-  const isMatch = await bcrypt.compare(password, user.password);
-  if (!isMatch) return res.status(400).json({ message: "Invalid credentials" });
+  const isMatch = await bcrypt.compare(password, user?.password || DUMMY_HASH);
+  if (!user || !isMatch) return res.status(400).json({ message: "Invalid credentials" });
 
   // Reveal the ban only AFTER the password is correct, otherwise anyone could check someone's ban status
   if (user.isBanned) {
@@ -183,6 +189,7 @@ export const resetPassword = async (req: Request, res: Response) => {
 
   const hashedPassword = await bcrypt.hash(newPassword, 10);
   user.password = hashedPassword;
+  user.passwordChangedAt = new Date();
   // A reset through email pauses withdrawals for 24 hours, in case the email itself was compromised
   user.withdrawalsLockedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000);
   await user.save();
@@ -213,6 +220,7 @@ export const changePassword = async (req: AuthRequest, res: Response) => {
   if (!isMatch) return res.status(400).json({ message: "Current password is incorrect" });
 
   user.password = await bcrypt.hash(newPassword, 10);
+  user.passwordChangedAt = new Date();
   await user.save();
 
   // Same security requirement here: changing the password must revoke all

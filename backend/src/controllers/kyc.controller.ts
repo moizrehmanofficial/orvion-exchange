@@ -8,16 +8,29 @@ import { AuthRequest } from "../middleware/auth.middleware";
 const BASIC_AUTO_APPROVE_DELAY_MS = 60 * 1000; // 1 minute
 
 export const submitBasicKyc = async (req: AuthRequest, res: Response) => {
-  const { fullName, phone, country, address } = req.body;
+  // Only real strings of a sensible length (objects, arrays and huge text are rejected)
+  const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() && v.trim().length <= max ? v.trim() : null);
+  const fullName = text(req.body?.fullName, 100);
+  const phone = text(req.body?.phone, 30);
+  const country = text(req.body?.country, 60);
+  const address = text(req.body?.address, 300);
 
   if (!fullName || !phone || !country || !address) {
-    return res.status(400).json({ message: "fullName, phone, country and address are required" });
+    return res.status(400).json({
+      message: "Full name (max 100), phone (max 30), country (max 60) and address (max 300) are required",
+    });
+  }
+  if (!/^[+\d\s()-]{6,30}$/.test(phone)) {
+    return res.status(400).json({ message: "Enter a valid phone number" });
   }
 
   const user = await User.findById(req.userId);
   if (!user) return res.status(404).json({ message: "User not found" });
   if (user.basicVerificationStatus === "approved") {
     return res.status(400).json({ message: "Basic verification is already approved" });
+  }
+  if (user.basicVerificationStatus === "pending") {
+    return res.status(400).json({ message: "Basic verification is already submitted and will be approved shortly" });
   }
 
   user.basicFullName = fullName;
@@ -49,6 +62,10 @@ export const submitAdvanceKyc = async (req: AuthRequest, res: Response) => {
   }
   if (user.advanceVerificationStatus === "approved") {
     return res.status(400).json({ message: "Advance verification is already approved" });
+  }
+  // While an admin is reviewing, the documents cannot be swapped
+  if (user.advanceVerificationStatus === "pending") {
+    return res.status(400).json({ message: "Advance verification is already under review" });
   }
   if (!files?.cnicFront?.[0] || !files?.cnicBack?.[0] || !files?.selfie?.[0]) {
     return res.status(400).json({ message: "CNIC front, CNIC back, and selfie are all required" });

@@ -45,7 +45,7 @@ export default function AdminUsersPage() {
     totalPages: number;
   }>({
     queryKey: ["adminUsers", search, page],
-    queryFn: async () => (await apiClient.get(`/admin/users?search=${search}&page=${page}&limit=20`)).data,
+    queryFn: async () => (await apiClient.get(`/admin/users?search=${encodeURIComponent(search)}&page=${page}&limit=20`)).data,
   });
 
   const isReadonly = data?.view === "readonly";

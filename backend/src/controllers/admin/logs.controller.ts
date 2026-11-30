@@ -1,11 +1,11 @@
+import { parsePagination } from "../../utils/searchHelpers";
 import { Response } from "express";
 import { AdminLog } from "../../models/adminLog.model";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
 export const getAdminLogs = async (req: AuthRequest, res: Response) => {
   const { page = "1", limit = "20" } = req.query;
-  const pageNum = parseInt(page as string);
-  const limitNum = parseInt(limit as string);
+  const { pageNum, limitNum } = parsePagination(page, limit);
 
   const total = await AdminLog.countDocuments();
   const logs = await AdminLog.find()

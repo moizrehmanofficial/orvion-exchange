@@ -1,3 +1,4 @@
+import { parsePagination } from "../../utils/searchHelpers";
 import { Response } from "express";
 import { User } from "../../models/user.model";
 import { LevelAchievement } from "../../models/levelAchievement.model";
@@ -42,8 +43,7 @@ export const getLevelAchievements = async (req: AuthRequest, res: Response) => {
   }
 
   const { page = "1", limit = "20" } = req.query;
-  const pageNum = parseInt(page as string);
-  const limitNum = parseInt(limit as string);
+  const { pageNum, limitNum } = parsePagination(page, limit);
 
   const mainAdmin = await isMainAdmin(req.userId!);
   const excluded = await getExcludedUserIds(mainAdmin);

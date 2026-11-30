@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { apiClient } from "@/lib/apiClient";
 import { apiErrorMessage } from "@/lib/apiError";
-import { Page, Field, CodeInput, Button, Icon, StatusPill, Skeleton, toast } from "@/components/ui";
+import { Page, Field, CodeInput, PasswordInput, Button, Icon, StatusPill, Skeleton, toast } from "@/components/ui";
 
 interface Me {
   isTwoFAEnabled: boolean;
@@ -17,6 +17,7 @@ export default function TwoFAPage() {
   const [otpauthUrl, setOtpauthUrl] = useState("");
   const [secret, setSecret] = useState("");
   const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
 
   const { data: me, isLoading } = useQuery<Me>({
     queryKey: ["me"],
@@ -24,8 +25,9 @@ export default function TwoFAPage() {
   });
 
   const setup = useMutation({
-    mutationFn: () => apiClient.post("/security/2fa/setup"),
+    mutationFn: () => apiClient.post("/security/2fa/setup", { password }),
     onSuccess: (res) => {
+      setPassword("");
       setOtpauthUrl(res.data.otpauthUrl);
       setSecret(res.data.secret);
       setStep("scan");
@@ -96,7 +98,14 @@ export default function TwoFAPage() {
               Use an authenticator app such as Google Authenticator or Authy to add a second step at login and on withdrawals.
             </p>
           </div>
-          <Button onClick={() => setup.mutate()} loading={setup.isPending}>
+          <Field label="Login password" hint="Confirm it is you before binding an authenticator" className="mb-5">
+            <PasswordInput
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+            />
+          </Field>
+          <Button onClick={() => setup.mutate()} loading={setup.isPending} disabled={!password}>
             Start setup
           </Button>
         </>

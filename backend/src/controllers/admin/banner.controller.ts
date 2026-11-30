@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { Response } from "express";
 import { Banner } from "../../models/banner.model";
 import { uploadToR2, getSignedR2Url } from "../../services/r2.service";
@@ -6,6 +7,15 @@ import { AuthRequest } from "../../middleware/auth.middleware";
 import { redisClient } from "../../config/redis";
 
 const clearBannerCache = () => redisClient.del("banners:active");
+
+const isHttpsUrl = (value: string) => {
+  if (value.length > 500) return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+};
 
 export const getAllBannersAdmin = async (req: AuthRequest, res: Response) => {
   const banners = await Banner.find().sort({ order: 1, createdAt: -1 });
@@ -26,10 +36,17 @@ export const getAllBannersAdmin = async (req: AuthRequest, res: Response) => {
 
 export const uploadBanner = async (req: AuthRequest, res: Response) => {
   const file = (req as any).file;
-  const { title, link, type } = req.body;
+  const { type } = req.body;
   const bannerType = type === "fixed" ? "fixed" : "auto";
+  const title = typeof req.body.title === "string" ? req.body.title.trim().slice(0, 100) : "";
+  const link = typeof req.body.link === "string" ? req.body.link.trim() : "";
 
   if (!file) return res.status(400).json({ message: "Image file is required" });
+
+  // Only https links or paths inside the app. javascript:, data: and http: links are refused.
+  if (link && !(isHttpsUrl(link) || /^\/(?!\/)[\w\-/?=&.%#]*$/.test(link))) {
+    return res.status(400).json({ message: "Link must start with https:// or be an app path such as /assets" });
+  }
 
   // Only ONE fixed banner may be active at a time, so check first
   if (bannerType === "fixed") {
@@ -41,14 +58,16 @@ export const uploadBanner = async (req: AuthRequest, res: Response) => {
     }
   }
 
-  const key = await uploadToR2(file.buffer, `banners/${Date.now()}-${file.originalname}`, file.mimetype);
+  // The original file name is not used in the storage key (it can contain any characters)
+  const ext = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[file.mimetype as string] || "img";
+  const key = await uploadToR2(file.buffer, `banners/${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`, file.mimetype);
   const lastBanner = await Banner.findOne({ type: bannerType }).sort({ order: -1 });
   const nextOrder = (lastBanner?.order || 0) + 1;
 
   const banner = await Banner.create({
     imageUrl: key,
-    title,
-    link,
+    title: title || undefined,
+    link: link || undefined,
     type: bannerType,
     isActive: true,
     order: nextOrder,

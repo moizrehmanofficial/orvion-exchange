@@ -9,7 +9,7 @@ export const generateRefreshToken = (userId: string) => {
 };
 
 export const verifyAccessToken = (token: string) => {
-  return jwt.verify(token, process.env.JWT_ACCESS_SECRET!) as { userId: string };
+  return jwt.verify(token, process.env.JWT_ACCESS_SECRET!) as { userId: string; iat: number };
 };
 
 export const verifyRefreshToken = (token: string) => {

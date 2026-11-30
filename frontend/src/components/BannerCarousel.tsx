@@ -12,6 +12,21 @@ interface Banner {
   type: "fixed" | "auto";
 }
 
+// Opens a banner link only if it is https:// (new tab) or a path inside the app (same tab).
+// Anything else (javascript:, data:, http:) is ignored.
+const openBannerLink = (link?: string) => {
+  if (!link) return;
+  if (/^\/(?!\/)/.test(link)) {
+    window.location.assign(link);
+    return;
+  }
+  try {
+    if (new URL(link).protocol === "https:") window.open(link, "_blank", "noopener,noreferrer");
+  } catch {
+    // not a valid URL, ignore
+  }
+};
+
 // Banners can be any size. The box takes the image's own shape (width / height),
 // kept between a square and a very wide strip so the home page never breaks.
 const DEFAULT_RATIO = 16 / 9;
@@ -92,7 +107,7 @@ function AutoBannerSlider({ banners }: { banners: Banner[] }) {
   const handleClick = (link?: string) => {
     // If the user dragged (even if a click also fires), do not open the link
     if (Math.abs(dragOffset) > 5) return;
-    if (link) window.open(link, "_blank", "noopener,noreferrer");
+    openBannerLink(link);
   };
 
 
@@ -163,7 +178,7 @@ export default function BannerCarousel() {
     <div className="mb-4">
       {fixedBanner && (
         <button
-          onClick={() => fixedBanner.link && window.open(fixedBanner.link, "_blank", "noopener,noreferrer")}
+          onClick={() => openBannerLink(fixedBanner.link)}
           className="w-full rounded-card overflow-hidden mb-3 block animate-[fadeIn_0.4s_ease-out]"
         >
           <div style={{ aspectRatio: clampRatio(fixedRatio) }}>

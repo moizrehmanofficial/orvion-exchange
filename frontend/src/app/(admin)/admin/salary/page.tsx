@@ -32,7 +32,7 @@ export default function AdminSalaryPage() {
 
   const { data } = useQuery<{ users: AdminUser[] }>({
     queryKey: ["adminUsersForSalary", search],
-    queryFn: async () => (await apiClient.get(`/admin/users?search=${search}&limit=50`)).data,
+    queryFn: async () => (await apiClient.get(`/admin/users?search=${encodeURIComponent(search)}&limit=50`)).data,
   });
 
   const mutation = useMutation({

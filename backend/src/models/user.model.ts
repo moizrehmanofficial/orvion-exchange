@@ -39,6 +39,7 @@ export interface IUser extends Document {
   fundingPasswordFailedAttempts: number;
   fundingPasswordLockedUntil?: Date;
   withdrawalsLockedUntil?: Date;
+  passwordChangedAt?: Date;
   isTwoFAEnabled: boolean;
   twoFASecret?: string;
   qualifyingReferralCount: number;
@@ -91,6 +92,7 @@ const userSchema = new Schema<IUser>(
     fundingPasswordFailedAttempts: { type: Number, default: 0 },
     fundingPasswordLockedUntil: { type: Date },
     withdrawalsLockedUntil: { type: Date },
+    passwordChangedAt: { type: Date },
     isTwoFAEnabled: { type: Boolean, default: false },
     twoFASecret: { type: String, select: false },
     qualifyingReferralCount: { type: Number, default: 0 },

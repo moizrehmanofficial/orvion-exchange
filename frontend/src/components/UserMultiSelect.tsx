@@ -21,7 +21,7 @@ export default function UserMultiSelect({ selectedIds, onChange }: UserMultiSele
 
   const { data } = useQuery<{ users: SelectableUser[] }>({
     queryKey: ["userMultiSelect", search],
-    queryFn: async () => (await apiClient.get(`/admin/users?search=${search}&limit=50`)).data,
+    queryFn: async () => (await apiClient.get(`/admin/users?search=${encodeURIComponent(search)}&limit=50`)).data,
   });
 
   const toggleUser = (id: string) => {

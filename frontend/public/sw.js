@@ -10,7 +10,7 @@ self.addEventListener("push", (event) => {
   let data = {};
   try {
     data = event.data ? event.data.json() : {};
-  } catch (e) {
+  } catch {
     data = {};
   }
 
@@ -45,7 +45,7 @@ self.addEventListener("notificationclick", (event) => {
           if ("navigate" in client) {
             try {
               await client.navigate(target);
-            } catch (e) {
+            } catch {
               // Even if navigate fails, the window is already focused
             }
           }

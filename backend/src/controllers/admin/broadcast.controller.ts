@@ -1,3 +1,4 @@
+import { parsePagination } from "../../utils/searchHelpers";
 import { Response } from "express";
 import { Notification } from "../../models/notification.model";
 import { notify } from "../../utils/notify";
@@ -20,8 +21,7 @@ export const sendBroadcast = async (req: AuthRequest, res: Response) => {
 
 export const getBroadcastHistory = async (req: AuthRequest, res: Response) => {
   const { page = "1", limit = "20" } = req.query;
-  const pageNum = parseInt(page as string);
-  const limitNum = parseInt(limit as string);
+  const { pageNum, limitNum } = parsePagination(page, limit);
 
   // "as any": with Mongoose v9's new internal filter type (_QueryFilter),
   // TypeScript expects the "type" field to be a strict enum literal, while here

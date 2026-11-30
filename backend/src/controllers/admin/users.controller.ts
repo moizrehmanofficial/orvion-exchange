@@ -225,8 +225,14 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
   if (typeof username === "string" && username.length > 50) {
     return res.status(400).json({ message: "Invalid username" });
   }
-  if (typeof email === "string" && email.length > 200) {
+  if (email !== undefined && (typeof email !== "string" || email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) {
     return res.status(400).json({ message: "Invalid email" });
+  }
+  if (username !== undefined && typeof username !== "string") {
+    return res.status(400).json({ message: "Invalid username" });
+  }
+  if (isBanned !== undefined && typeof isBanned !== "boolean") {
+    return res.status(400).json({ message: "isBanned must be true or false" });
   }
   // An admin cannot demote themselves and leave the system without an admin
   if (id === req.userId && role !== undefined && role !== user.role) {

@@ -35,7 +35,7 @@ initSentry();
 const app = express();
 
 // Behind a proxy, the real client IP comes from X-Forwarded-For
-app.set("trust proxy", 1);
+app.set("trust proxy", Number(process.env.TRUST_PROXY ?? 1));
 app.disable("x-powered-by");
 // The frontend (app.) and the API (api.) run on different subdomains, so the cross-origin resource policy is relaxed
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));

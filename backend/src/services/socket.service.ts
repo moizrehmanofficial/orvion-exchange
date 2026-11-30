@@ -19,15 +19,24 @@ export const initSocket = (httpServer: HttpServer) => {
     if (!token) return next(new Error("Authentication required"));
 
     let userId: string;
+    let issuedAt: number;
     try {
-      userId = (jwt.verify(token, process.env.JWT_ACCESS_SECRET!) as { userId: string }).userId;
+      const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET!) as { userId: string; iat: number };
+      userId = decoded.userId;
+      issuedAt = decoded.iat;
     } catch {
       return next(new Error("Invalid or expired token"));
     }
 
     // Deleted or banned users cannot open a live connection
-    const user = await User.findById(userId).select("role isBanned").catch(() => null);
+    const user = await User.findById(userId).select("role isBanned passwordChangedAt").catch(() => null);
     if (!user || user.isBanned) return next(new Error("Account unavailable"));
+
+    // Same rule as the REST API: a token from before the last password change is refused.
+    // This message makes the frontend refresh the token once and reconnect.
+    if (user.passwordChangedAt && issuedAt < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+      return next(new Error("Invalid or expired token"));
+    }
 
     (socket as any).userId = userId;
     (socket as any).isAdmin = user.role === "main_admin" || user.role === "sub_admin";

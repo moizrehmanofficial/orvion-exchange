@@ -17,16 +17,24 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
   }
 
   let userId: string;
+  let issuedAt: number;
   try {
-    userId = verifyAccessToken(authHeader.split(" ")[1]).userId;
+    const decoded = verifyAccessToken(authHeader.split(" ")[1]);
+    userId = decoded.userId;
+    issuedAt = decoded.iat;
   } catch {
     return res.status(401).json({ message: "Token is invalid or expired" });
   }
 
   // A valid token does not mean the user is still allowed.
   // Before this check, a token stayed alive for 15 minutes even after a ban or delete.
-  const user = await User.findById(userId).select("role isBanned").lean();
+  const user = await User.findById(userId).select("role isBanned passwordChangedAt").lean();
   if (!user || user.isBanned) {
+    return res.status(401).json({ message: "Session invalid, please log in again" });
+  }
+
+  // A token issued before the last password change/reset is no longer accepted
+  if (user.passwordChangedAt && issuedAt < Math.floor(new Date(user.passwordChangedAt).getTime() / 1000)) {
     return res.status(401).json({ message: "Session invalid, please log in again" });
   }
 
