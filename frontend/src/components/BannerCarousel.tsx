@@ -12,12 +12,48 @@ interface Banner {
   type: "fixed" | "auto";
 }
 
+// Banners can be any size. The box takes the image's own shape (width / height),
+// kept between a square and a very wide strip so the home page never breaks.
+const DEFAULT_RATIO = 16 / 9;
+const MIN_RATIO = 1; // tallest allowed: square
+const MAX_RATIO = 4; // widest allowed: 4:1 strip
+const clampRatio = (r: number) => Math.min(MAX_RATIO, Math.max(MIN_RATIO, r));
+
+// Shows the whole image without cropping. If the shape had to be clamped,
+// a blurred copy of the same image fills the empty sides.
+function BannerImage({ banner, onRatio }: { banner: Banner; onRatio: (r: number) => void }) {
+  return (
+    <div className="relative w-full h-full overflow-hidden bg-slate-100">
+      <img
+        src={banner.imageUrl}
+        alt=""
+        aria-hidden
+        className="absolute inset-0 w-full h-full object-cover blur-xl scale-110 opacity-60 pointer-events-none"
+        draggable={false}
+      />
+      <img
+        src={banner.imageUrl}
+        alt={banner.title || "Banner"}
+        className="relative w-full h-full object-contain pointer-events-none"
+        draggable={false}
+        onLoad={(e) => {
+          const img = e.currentTarget;
+          if (img.naturalWidth && img.naturalHeight) onRatio(img.naturalWidth / img.naturalHeight);
+        }}
+      />
+    </div>
+  );
+}
+
 function AutoBannerSlider({ banners }: { banners: Banner[] }) {
   const [index, setIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
   const startX = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  // Each banner's own width/height ratio, measured when its image loads
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const activeRatio = clampRatio(ratios[banners[index]?._id] ?? DEFAULT_RATIO);
 
   // Auto-slide: runs only while the user is not dragging
   useEffect(() => {
@@ -64,7 +100,8 @@ function AutoBannerSlider({ banners }: { banners: Banner[] }) {
     <div>
       <div
         ref={containerRef}
-        className="relative w-full h-44 rounded-2xl overflow-hidden shadow-sm select-none touch-pan-y"
+        className="relative w-full rounded-2xl overflow-hidden shadow-sm select-none touch-pan-y transition-[aspect-ratio] duration-300"
+        style={{ aspectRatio: activeRatio }}
         onTouchStart={(e: TouchEvent) => handleStart(e.touches[0].clientX)}
         onTouchMove={(e: TouchEvent) => handleMove(e.touches[0].clientX)}
         onTouchEnd={handleEnd}
@@ -87,12 +124,7 @@ function AutoBannerSlider({ banners }: { banners: Banner[] }) {
               onClick={() => handleClick(b.link)}
               className="w-full h-full shrink-0"
             >
-              <img
-                src={b.imageUrl}
-                alt={b.title || "Banner"}
-                className="w-full h-full object-cover pointer-events-none"
-                draggable={false}
-              />
+              <BannerImage banner={b} onRatio={(r) => setRatios((prev) => ({ ...prev, [b._id]: r }))} />
             </button>
           ))}
         </div>
@@ -122,6 +154,7 @@ export default function BannerCarousel() {
   });
 
   const fixedBanner = banners?.find((b) => b.type === "fixed");
+  const [fixedRatio, setFixedRatio] = useState(DEFAULT_RATIO);
   const autoBanners = banners?.filter((b) => b.type === "auto") || [];
 
   if (!fixedBanner && autoBanners.length === 0) return null;
@@ -133,11 +166,9 @@ export default function BannerCarousel() {
           onClick={() => fixedBanner.link && window.open(fixedBanner.link, "_blank")}
           className="w-full rounded-2xl overflow-hidden shadow-sm mb-3 block animate-[fadeIn_0.4s_ease-out]"
         >
-          <img
-            src={fixedBanner.imageUrl}
-            alt={fixedBanner.title || "Banner"}
-            className="w-full h-44 object-cover"
-          />
+          <div style={{ aspectRatio: clampRatio(fixedRatio) }}>
+            <BannerImage banner={fixedBanner} onRatio={setFixedRatio} />
+          </div>
         </button>
       )}
 
