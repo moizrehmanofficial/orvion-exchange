@@ -6,6 +6,7 @@ import { apiClient } from "@/lib/apiClient";
 import Avatar from "@/components/Avatar";
 import TabBar from "@/components/TabBar";
 import { CloseIcon, CheckIcon, LockIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface CatalogItem {
   key: string;
@@ -59,7 +60,7 @@ export default function AvatarPicker({ currentKey, fallbackLetter, onClose }: Av
       refresh();
       onClose();
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Could not save the avatar"),
+    onError: (err) => setError(apiErrorMessage(err, "Could not save the avatar")),
   });
 
   const buyAvatar = useMutation({
@@ -68,7 +69,7 @@ export default function AvatarPicker({ currentKey, fallbackLetter, onClose }: Av
       refresh();
       onClose();
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Could not buy the avatar"),
+    onError: (err) => setError(apiErrorMessage(err, "Could not buy the avatar")),
   });
 
   const items = (catalog?.avatars || []).filter((a) => a.tier === tab);

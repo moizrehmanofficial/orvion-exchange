@@ -20,7 +20,7 @@ const router = Router();
 router.post("/register/request-otp", otpLimiter, requestRegisterOtp);
 router.post("/register/verify", authLimiter, verifyAndRegister);
 router.post("/login", authLimiter, login);
-// Pehle token (taake userId pata ho), phir 2FA limiter: har user ka apna counter
+// Token first (so the userId is known), then the 2FA limiter: every user has their own counter
 router.post("/login/2fa-verify", requireTwoFAPendingToken, twoFALimiter, verifyLoginTwoFA);
 router.post("/forgot-password/request-otp", otpLimiter, requestPasswordResetOtp);
 router.post("/forgot-password/reset", authLimiter, resetPassword);

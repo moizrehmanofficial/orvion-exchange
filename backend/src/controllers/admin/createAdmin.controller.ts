@@ -10,7 +10,7 @@ const USERNAME_REGEX = /^[a-z0-9]{3,20}$/;
 export const createAdmin = async (req: AuthRequest, res: Response) => {
   const { fullName, username, email, password, role } = req.body;
 
-  // Sirf Main Admin hi naye admin accounts bana sakta hai
+  // Only the Main Admin can create new admin accounts
   const actingAdmin = await User.findById(req.userId);
   if (actingAdmin?.role !== "main_admin") {
     return res.status(403).json({ message: "Only Main Admin can create admin accounts" });
@@ -74,7 +74,7 @@ export const createAdmin = async (req: AuthRequest, res: Response) => {
   });
 };
 
-// List of existing admins, taake Main Admin dekh sake kaun kaun admin hai
+// List of existing admins, so the Main Admin can see who the admins are
 export const getAdmins = async (req: AuthRequest, res: Response) => {
   const admins = await User.find({ role: { $in: ["main_admin", "sub_admin"] } })
     .select("-password -fundingPassword")
@@ -83,7 +83,7 @@ export const getAdmins = async (req: AuthRequest, res: Response) => {
   res.json(admins);
 };
 
-// Sub-admin ko demote/remove karna — sirf Main Admin
+// Demote/remove a sub-admin: Main Admin only
 export const revokeAdmin = async (req: AuthRequest, res: Response) => {
   const id = req.params.id as string;
 

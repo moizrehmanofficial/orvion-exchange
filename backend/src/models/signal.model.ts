@@ -10,7 +10,7 @@ export interface ISignal extends Document {
   description?: string;
   isActive: boolean;
   followerCount: number;
-  targetUserIds: mongoose.Types.ObjectId[]; // khali array = public (sab ko dikhega)
+  targetUserIds: mongoose.Types.ObjectId[]; // empty array = public (visible to everyone)
   createdBy: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;

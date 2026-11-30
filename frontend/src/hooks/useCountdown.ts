@@ -12,7 +12,7 @@ export const useCountdown = (targetDate: string | Date): string => {
       const diff = target - now;
 
       if (diff <= 0) {
-        setTimeLeft("Complete ho raha hai...");
+        setTimeLeft("Completing...");
         clearInterval(interval);
         return;
       }

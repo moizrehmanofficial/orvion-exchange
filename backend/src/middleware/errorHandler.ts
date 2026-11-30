@@ -9,7 +9,7 @@ const SENSITIVE_KEYS = new Set([
 
 const redact = (value: any, depth = 0): any => {
   if (value === null || typeof value !== "object") return value;
-  // Bohot gehre nested object ko poora hata do. Pehle ye bina redact kiye Sentry ko jata tha.
+  // Drop very deeply nested objects entirely. Previously these went to Sentry without redaction.
   if (depth > 3) return "[Truncated]";
   if (Array.isArray(value)) return value.map((v) => redact(v, depth + 1));
   const out: Record<string, any> = {};
@@ -30,14 +30,14 @@ const GENERIC_MESSAGES: Record<number, string> = {
 };
 
 export const errorHandler = (err: any, req: Request, res: Response, next: NextFunction) => {
-  // Response shuru ho chuka ho to dobara bhejne se crash hota hai, Express ko default handler karne do
+  // Sending again after the response has started crashes, so let Express's default handler deal with it
   if (res.headersSent) return next(err);
 
   let status: number = err.statusCode || err.status || 500;
   let message: string;
 
   if (err instanceof HttpError) {
-    message = err.message; // hamara apna likha hua message, user ko dikhana theek hai
+    message = err.message; // a message we wrote ourselves, safe to show the user
   } else if (err.name === "MulterError") {
     status = 400;
     message = err.code === "LIMIT_FILE_SIZE" ? "File is too large" : "Invalid file upload";
@@ -54,7 +54,7 @@ export const errorHandler = (err: any, req: Request, res: Response, next: NextFu
     status = 409;
     message = "This value is already in use";
   } else {
-    // Library ke 4xx errors ka message seedha nahi dikhate, andar ki tafseel leak ho sakti hai
+    // Do not show library 4xx messages directly; they can leak internal details
     message = GENERIC_MESSAGES[status] || GENERIC_MESSAGES[400];
   }
 

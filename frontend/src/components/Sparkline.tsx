@@ -11,7 +11,8 @@ export default function Sparkline({ symbol, isUp }: { symbol: string; isUp: bool
       .then((res) => res.json())
       .then((raw) => {
         if (cancelled) return;
-        const closes = raw.map((k: any[]) => parseFloat(k[4]));
+        // Binance kline rows: index 4 is the close price
+        const closes = (raw as string[][]).map((k) => parseFloat(k[4]));
         setPoints(closes);
       })
       .catch(() => {});

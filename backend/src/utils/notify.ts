@@ -13,8 +13,8 @@ type NotificationType =
   | "system"
   | "broadcast";
 
-// Caller link na de to notification ki type se destination khud ban jata hai,
-// isliye har notify() call-site badalna nahi parta
+// If the caller gives no link, the destination is derived from the notification type,
+// so no notify() call site has to change
 const DEFAULT_LINKS: Record<NotificationType, string> = {
   deposit: "/assets/history",
   withdrawal: "/assets/withdrawals",
@@ -53,8 +53,8 @@ export const notify = async (
     createdAt: notification.createdAt,
   };
 
-  // Push fire-and-forget hai. Push fail ho jaye to bhi asal kaam (deposit credit,
-  // withdrawal approve waghera) kabhi nahi rukna chahiye
+  // Push is fire-and-forget. Even if push fails, the real work (deposit credit,
+  // withdrawal approval, etc.) must never stop
   if (userId) {
     emitToUser(userId.toString(), "notification:new", payload);
     sendPushToUsers([userId], { title, body: message, url: resolvedLink }).catch((err) =>

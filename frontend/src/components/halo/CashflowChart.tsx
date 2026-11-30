@@ -55,7 +55,7 @@ export default function CashflowChart({ isMainAdmin }: { isMainAdmin: boolean })
     return () => ro.disconnect();
   }, []);
 
-  // Range badalne par line naye data mein morph hoti hai
+  // When the range changes, the line morphs into the new data
   useEffect(() => {
     if (!data) return;
     const toMax = niceMax(Math.max(...data.deposits, ...data.withdrawals, 0));

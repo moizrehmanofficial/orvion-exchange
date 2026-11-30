@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/authStore";
 import { CloseIcon } from "@/components/icons";
 import TabBar from "@/components/TabBar";
 import UserMultiSelect from "@/components/UserMultiSelect";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface Signal {
   _id: string;
@@ -56,7 +57,7 @@ function SignalForm({ targeted }: { targeted: boolean }) {
       queryClient.invalidateQueries({ queryKey: ["adminSignals"] });
       queryClient.invalidateQueries({ queryKey: ["signals"] });
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const handleSubmit = (e: FormEvent) => {

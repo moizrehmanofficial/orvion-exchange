@@ -1,15 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/apiClient";
 import { useAuthStore } from "@/store/authStore";
 import Logo from "@/components/Logo";
 
-// Login/Register/Forgot-password sirf unke liye hain jo logged-in nahi.
-// Agar cookie se valid session mil jaye to seedha app mein bhej do.
+// Login/Register/Forgot password are only for users who are not logged in.
+// If a valid session is found from the cookie, send them straight into the app.
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
   const setAccessToken = useAuthStore((s) => s.setAccessToken);
   const setUser = useAuthStore((s) => s.setUser);
   const [checking, setChecking] = useState(true);
@@ -25,7 +23,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         setUser(res.data.user);
         const role = res.data.user.role;
         const isAdmin = role === "main_admin" || role === "sub_admin";
-        // router.replace dev mein route compile hote waqt atak sakta hai, hard navigation guaranteed hai
+        // router.replace can hang in dev while the route compiles; a hard navigation always works
         window.location.replace(isAdmin ? "/admin/dashboard" : "/home");
       } catch {
         if (!cancelled) setChecking(false);

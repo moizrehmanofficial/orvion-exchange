@@ -33,18 +33,19 @@ export const useIsland = create<IslandState>((set) => ({
   },
 }));
 
-// Kahin se bhi: islandToast({ text: "Withdrawal approved" })
+// From anywhere: islandToast({ text: "Withdrawal approved" })
 export const islandToast = (t: ToastInput) => useIsland.getState().show(t);
 
 export default function Island() {
   const toast = useIsland((s) => s.toast);
   const hide = useIsland((s) => s.hide);
-  const lastRef = useRef<Toast | null>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 120, h: 36 });
 
-  if (toast) lastRef.current = toast;
-  const shown = toast || lastRef.current;
+  // Keep the last toast so its text stays visible while the island closes
+  const [lastToast, setLastToast] = useState<Toast | null>(null);
+  if (toast && toast !== lastToast) setLastToast(toast);
+  const shown = toast || lastToast;
 
   useLayoutEffect(() => {
     if (toast && innerRef.current) {
@@ -73,7 +74,7 @@ export default function Island() {
               onClick={() => {
                 const u = shown.undo;
                 hide();
-                u && u();
+                if (u) u();
               }}
             >
               Undo

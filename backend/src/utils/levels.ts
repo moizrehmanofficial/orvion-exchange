@@ -4,23 +4,23 @@ import { notify } from "./notify";
 import { notifyAdmins } from "./notifyAdmins";
 import { getLevelForCount } from "../constants/levels";
 
-// Referral chain mein upar chalte hue har ancestor ka qualifying-referral count update karta hai.
-// delta +1: koi referred user ne apni pehli qualifying deposit ki.
-// delta -1: koi qualifying user delete hua.
+// Walks up the referral chain and updates every ancestor's qualifying-referral count.
+// delta +1: a referred user made their first qualifying deposit.
+// delta -1: a qualifying user was deleted.
 export const bumpAncestorReferralCounts = async (startUserId: any, delta: 1 | -1) => {
   const start = await User.findById(startUserId).select("referredBy");
   let nextId: string | undefined = start?.referredBy?.toString();
   const visited = new Set<string>();
 
   while (nextId) {
-    if (visited.has(nextId)) break; // corrupt data mein infinite loop se bachao
+    if (visited.has(nextId)) break; // avoid an infinite loop on corrupt data
     visited.add(nextId);
 
-    // Atomic $inc — do deposits ek saath aayein to bhi koi count lost nahi hoga
+    // Atomic $inc: even two simultaneous deposits never lose a count
     const ancestor = await User.findByIdAndUpdate(
       nextId,
       { $inc: { qualifyingReferralCount: delta } },
-      { new: true }
+      { returnDocument: "after" }
     ).select("fullName uid referredBy qualifyingReferralCount");
     if (!ancestor) break;
 
@@ -39,7 +39,7 @@ export const bumpAncestorReferralCounts = async (startUserId: any, delta: 1 | -1
       await User.updateOne({ _id: ancestor._id }, { level: newLevel.level });
 
       if (newLevel.level > oldLevel.level) {
-        // Har naye level ka record, achieve karne ke waqt ke sath
+        // A record for every new level, with the time it was achieved
         for (let lvl = oldLevel.level + 1; lvl <= newLevel.level; lvl++) {
           await LevelAchievement.updateOne(
             { userId: ancestor._id, level: lvl },
@@ -63,7 +63,7 @@ export const bumpAncestorReferralCounts = async (startUserId: any, delta: 1 | -1
           "/admin/levels"
         );
       } else {
-        // Level gir gaya — jo levels ab user ke paas nahi, unke records hata do
+        // The level dropped: remove the records for levels the user no longer has
         await LevelAchievement.deleteMany({ userId: ancestor._id, level: { $gt: newLevel.level } });
 
         await notify(

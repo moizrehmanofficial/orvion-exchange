@@ -26,7 +26,7 @@ const notificationSchema = new Schema<INotification>(
   { timestamps: true }
 );
 
-// Bell, list aur unread-count teeno in par chalte hain
+// The bell, the list and the unread count all use these
 notificationSchema.index({ userId: 1, createdAt: -1 });
 notificationSchema.index({ userId: 1, isRead: 1 });
 notificationSchema.index({ createdAt: -1 });

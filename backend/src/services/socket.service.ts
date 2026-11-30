@@ -13,7 +13,7 @@ export const initSocket = (httpServer: HttpServer) => {
     },
   });
 
-  // Har connection pe JWT verify karo — bina valid token ke connect hi nahi hone denge
+  // Verify the JWT on every connection; nobody connects without a valid token
   io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
     if (!token) return next(new Error("Authentication required"));
@@ -37,10 +37,10 @@ export const initSocket = (httpServer: HttpServer) => {
   io.on("connection", (socket) => {
     const userId = (socket as any).userId;
 
-    // Har user apne khud ke "room" mein join hota hai — isse humein targeted events
-    // bhejne ka aasan tareeqa milta hai (sirf isi user ko, doosron ko nahi)
+    // Every user joins their own "room", which gives us an easy way to send
+    // targeted events (to this user only, nobody else)
     socket.join(`user:${userId}`);
-    socket.join("all-users"); // broadcast notifications ke liye
+    socket.join("all-users"); // for broadcast notifications
 
     if ((socket as any).isAdmin) socket.join("admins");
 
@@ -61,19 +61,19 @@ export const disconnectUser = (userId: string) => {
   io.in(`user:${userId.toString()}`).disconnectSockets(true);
 };
 
-// Sirf ek specific user ko event bhejo
+// Send an event to one specific user
 export const emitToUser = (userId: string, event: string, data: any) => {
   if (!io) return;
   io.to(`user:${userId.toString()}`).emit(event, data);
 };
 
-// Sab connected users ko event bhejo (broadcast notifications ke liye)
+// Send an event to every connected user (for broadcast notifications)
 export const emitToAll = (event: string, data: any) => {
   if (!io) return;
   io.to("all-users").emit(event, data);
 };
 
-// Sirf admins ko event bhejo (naya deposit/withdrawal/KYC request wagera)
+// Send an event to admins only (new deposit/withdrawal/KYC request, etc.)
 export const emitToAdmins = (event: string, data: any) => {
   if (!io) return;
   io.to("admins").emit(event, data);

@@ -60,9 +60,9 @@ export const getReferralTree = async (req: AuthRequest, res: Response) => {
     },
   ]);
 
-  // Sirf woh members dikhao jinhone kam se kam ek deposit complete ki ho — jo nahi
-  // karte, wo tree mein bilkul mention nahi hote (unke apne referrals bhi tabhi
-  // dikhenge agar wo khud bhi qualifying chain se juday ho)
+  // Show only members who completed at least one deposit. Those who did not
+  // are not shown in the tree at all (their own referrals appear only
+  // if they are also connected through a qualifying chain)
   const downline: FlatUser[] = (result[0]?.downline || []).filter(
     (u: any) => u.firstDepositBonusGiven === true
   );

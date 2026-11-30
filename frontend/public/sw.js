@@ -1,8 +1,8 @@
-// Pass-through fetch handler: koi offline-caching nahi, lekin iski maujoodgi
-// "Add to Home Screen" ki eligibility ke liye zaroori hai
+// Pass-through fetch handler: no offline caching, but its presence
+// is required for "Add to Home Screen" eligibility
 self.addEventListener("fetch", () => {});
 
-// Naya service worker foran activate ho
+// Activate the new service worker immediately
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
@@ -24,7 +24,7 @@ self.addEventListener("push", (event) => {
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      // App screen par visible hai to OS popup nahi, in-app notification (socket) already dikha rahi hai
+      // If the app is visible on screen, skip the OS popup; the in-app notification (socket) already shows it
       const appIsVisible = clientList.some((c) => c.visibilityState === "visible");
       if (appIsVisible) return;
       return self.registration.showNotification(title, options);
@@ -38,7 +38,7 @@ self.addEventListener("notificationclick", (event) => {
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clientList) => {
-      // Pehle se khuli window ho to usi ko focus karke sahi page par le jao, naya tab nahi
+      // If a window is already open, focus it and go to the right page instead of opening a new tab
       for (const client of clientList) {
         if ("focus" in client) {
           await client.focus();
@@ -46,7 +46,7 @@ self.addEventListener("notificationclick", (event) => {
             try {
               await client.navigate(target);
             } catch (e) {
-              // navigate fail ho to bhi window focus ho chuki hai
+              // Even if navigate fails, the window is already focused
             }
           }
           return;

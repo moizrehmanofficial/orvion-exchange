@@ -5,7 +5,7 @@ export interface LevelDef {
   max: number;
 }
 
-// Referral count (team members jinhone deposit kiya) ke hisab se levels
+// Levels based on the referral count (team members who made a deposit)
 export const LEVELS: LevelDef[] = [
   { level: 0, label: "Level 0", min: 0, max: 4 },
   { level: 1, label: "Level 1", min: 5, max: 29 },

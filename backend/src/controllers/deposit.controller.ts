@@ -114,18 +114,18 @@ export const getActiveDeposit = async (req: AuthRequest, res: Response) => {
 export const cancelDeposit = async (req: AuthRequest, res: Response) => {
   const id = req.params.id as string;
 
-  // Atomic: sirf tab cancel hota hai jab status abhi bhi "pending" ho.
-  // Agar usi lamhe webhook ne credit kar diya ho to ye null deta hai.
+  // Atomic: cancels only while the status is still "pending".
+  // If the webhook credited it at the same moment, this returns null.
   const existing = await Transaction.findOne({ _id: id, userId: req.userId, type: "deposit", status: "pending" });
   if (!existing) {
     return res.status(400).json({ message: "This deposit cannot be cancelled" });
   }
 
-  // Filter mein status: "pending" ki shart wahi hai, isliye race ke waqt bhi sirf ek jeet'ta hai
+  // The filter keeps the status: "pending" condition, so only one side can win a race
   const cancelled = await Transaction.findOneAndUpdate(
     { _id: id, userId: req.userId, type: "deposit", status: "pending" },
     { $set: { status: "rejected", note: `${existing.note || ""} | Cancelled by user` } },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   if (!cancelled) {
@@ -144,7 +144,7 @@ const resolvePaymentStatus = async (
 ) => {
   if (isFinalized(txn)) return;
 
-  // Poora document save nahi: sirf ye fields $set, taake webhook aur polling ek doosre ka status overwrite na karein
+  // Do not save the whole document: $set only these fields, so the webhook and polling never overwrite each other's status
   const fields: Record<string, number> = {};
   if (actuallyPaid !== undefined) fields.actuallyPaid = actuallyPaid;
   if (outcomeAmount !== undefined) fields.outcomeAmount = outcomeAmount;
@@ -158,11 +158,11 @@ const resolvePaymentStatus = async (
     if (isDepositShortfallAcceptable(payAmount, actuallyPaid)) {
       await creditDeposit(id, { resolution: "auto" });
     } else {
-      // Sirf pending -> underpaid, aur sirf ek dafa. Dobara aaye to null milta hai aur notification spam nahi hota.
+      // Only pending -> underpaid, and only once. A repeat gets null, so no notification spam.
       const flagged = await Transaction.findOneAndUpdate(
         { _id: txn._id, status: "pending" },
         { $set: { status: "underpaid", note: `${txn.note || ""} | Underpaid: received ${actuallyPaid} of ${payAmount}` } },
-        { new: true }
+        { returnDocument: "after" }
       );
 
       if (flagged) {
@@ -182,11 +182,11 @@ const resolvePaymentStatus = async (
       }
     }
   } else if (paymentStatus === "failed" || paymentStatus === "expired") {
-    // Sirf pending ko reject karo. underpaid ko kabhi nahi, admin decide karega.
+    // Reject only pending ones. Never underpaid; the admin decides those.
     const rejected = await Transaction.findOneAndUpdate(
       { _id: txn._id, status: "pending" },
       { $set: { status: "rejected", note: `${txn.note || ""} | Status: ${paymentStatus}` } },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (rejected) await notify(txn.userId, "Deposit Failed", "Your deposit could not be completed", "deposit");
   }
@@ -215,8 +215,8 @@ export const nowPaymentsWebhook = async (req: Request, res: Response) => {
   }
 
   if (isFinalized(txn)) {
-    // User ne cancel kiya lekin payment phir bhi bhej di: paisa aa gaya, credit nahi hua.
-    // Silent ignore nahi karna, Main Admin ko ek dafa batao.
+    // The user cancelled but still sent the payment: money arrived but was not credited.
+    // Do not ignore it silently; tell the Main Admin once.
     const paidOnCancelled =
       txn.status === "rejected" &&
       payment_status === "finished" &&

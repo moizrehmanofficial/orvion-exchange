@@ -15,7 +15,7 @@ export const maintenanceWorker = new Worker(
   async () => {
     const now = new Date();
 
-    // Jo trades khatam hone ka waqt guzar chuka lekin delayed job nahi chala
+    // Trades whose end time has passed but whose delayed job did not run
     const overdueOrders = await Order.find({
       status: "active",
       expiresAt: { $lt: new Date(now.getTime() - 30_000) },
@@ -32,7 +32,7 @@ export const maintenanceWorker = new Worker(
       }
     }
 
-    // Jo deposits expire ho chuke lekin ab tak pending hain
+    // Deposits that have expired but are still pending
     const staleDeposits = await Transaction.find({
       type: "deposit",
       status: "pending",

@@ -9,9 +9,12 @@ export default function CountUp({ value, format }: { value: number; format?: (n:
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
-      setV(value);
-      from.current = value;
-      return;
+      // No animation: jump to the value on the next frame
+      const raf = requestAnimationFrame(() => {
+        from.current = value;
+        setV(value);
+      });
+      return () => cancelAnimationFrame(raf);
     }
     const start = from.current;
     const t0 = performance.now();

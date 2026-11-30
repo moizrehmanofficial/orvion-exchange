@@ -1,12 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDownIcon } from "@/components/icons";
 
 export default function FirstDepositAlert({ onDismiss }: { onDismiss: () => void }) {
   const router = useRouter();
-  const [closing, setClosing] = useState(false);
 
   const handleDeposit = () => {
     router.push("/assets/deposit");

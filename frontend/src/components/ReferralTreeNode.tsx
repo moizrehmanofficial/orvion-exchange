@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ChevronRightIcon } from "./icons";
 
-interface TreeNodeData {
+export interface TreeNodeData {
   _id: string;
   fullName: string;
   email: string;

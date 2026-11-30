@@ -5,7 +5,7 @@ import { isMainAdmin } from "../../middleware/permissions.middleware";
 import { LEVELS } from "../../constants/levels";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
-// Sub Admins ko Main Admin accounts nazar nahi aate (poori app mein yahi rule hai)
+// Sub Admins never see Main Admin accounts (the same rule applies across the app)
 const getExcludedUserIds = async (mainAdmin: boolean) => {
   if (mainAdmin) return [];
   const mains = await User.find({ role: "main_admin" }).select("_id");
@@ -53,7 +53,7 @@ export const getLevelAchievements = async (req: AuthRequest, res: Response) => {
 
   const total = await LevelAchievement.countDocuments(filter);
   const rows = await LevelAchievement.find(filter)
-    .sort({ achievedAt: -1 }) // sabse naya upar
+    .sort({ achievedAt: -1 }) // newest first
     .skip((pageNum - 1) * limitNum)
     .limit(limitNum)
     .populate(

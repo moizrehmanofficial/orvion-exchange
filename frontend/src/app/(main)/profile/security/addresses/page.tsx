@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import { BackIcon, AddressIcon, PlusIcon, TrashIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface WithdrawalAddress {
   _id: string;
@@ -33,7 +34,7 @@ export default function WithdrawalAddressesPage() {
   const requestOtp = useMutation({
     mutationFn: () => apiClient.post("/security/withdrawal-address/request-otp", { network, address, label }),
     onSuccess: () => setStep("otp"),
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const verify = useMutation({
@@ -46,7 +47,7 @@ export default function WithdrawalAddressesPage() {
       setLabel("");
       setOtp("");
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const removeAddress = useMutation({

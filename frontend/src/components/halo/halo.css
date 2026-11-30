@@ -39,7 +39,7 @@
   border: 1px solid var(--line); box-shadow: var(--hl), var(--shadow); border-radius: 22px;
 }
 
-/* ---- Purani Tailwind classes ko naye theme mein badalna (admin pages bina dobara likhe) ---- */
+/* ---- Map the old Tailwind classes to the new theme (admin pages without rewriting them) ---- */
 .halo .bg-white {
   background: var(--surface) !important;
   -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--sat));
@@ -62,6 +62,11 @@
 .halo .bg-purple-50, .halo .bg-indigo-50, .halo .bg-cyan-50, .halo .bg-yellow-50 {
   background: color-mix(in oklab, var(--accent) 12%, transparent) !important;
 }
+/* Unread rows and soft borders (admin notifications and similar lists) */
+.halo .bg-blue-50\/40 { background: color-mix(in oklab, var(--accent) 10%, var(--surface)) !important; }
+.halo .border-blue-100 { border-color: color-mix(in oklab, var(--accent) 35%, transparent) !important; }
+.halo .border-amber-100, .halo .border-amber-200 { border-color: color-mix(in oklab, var(--amber) 35%, transparent) !important; }
+.halo .text-amber-700, .halo .text-amber-800 { color: var(--amber) !important; }
 
 .halo .bg-blue-600 { background: var(--accent) !important; }
 .halo .text-blue-600 { color: var(--accent) !important; }

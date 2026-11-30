@@ -77,7 +77,7 @@ export const getPendingAdvanceKyc = async (req: AuthRequest, res: Response) => {
       fullName: u.fullName,
       username: u.username,
       email: u.email,
-      // Approved Basic Verification ka data — review ko aasan banane ke liye
+      // Approved Basic Verification data, to make the review easier
       basicFullName: u.basicFullName,
       basicPhone: u.basicPhone,
       basicCountry: u.basicCountry,

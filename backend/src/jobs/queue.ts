@@ -38,12 +38,12 @@ export const basicKycWorker = new Worker(
 );
 
 tradeWorker.on("completed", (job) => {
-  console.log(`Trade complete ho gaya: order ${job.data.orderId}`);
+  console.log(`Trade completed: order ${job.data.orderId}`);
 });
 
 tradeWorker.on("failed", (job, err) => {
   console.error(`Trade completion failed for order ${job?.data.orderId}:`, err);
-  // Ye critical hai — agar trade complete na ho, user ka profit credit nahi hoga
+  // This is critical: if the trade does not complete, the user's profit is never credited
   captureError(err, { jobType: "trade-completion", orderId: job?.data.orderId });
 });
 

@@ -1,6 +1,6 @@
 const hasMaxTwoDecimals = (v: number) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
 
-// Sirf asli number: string, object, array, NaN, Infinity sab reject
+// Real numbers only: strings, objects, arrays, NaN and Infinity are all rejected
 export const isValidAmount = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 1_000_000 && hasMaxTwoDecimals(v);
 

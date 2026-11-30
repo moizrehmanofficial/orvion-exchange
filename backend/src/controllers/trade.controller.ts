@@ -53,8 +53,8 @@ export const createSignal = async (req: AuthRequest, res: Response) => {
     createdBy: req.userId,
   });
 
-  // Targeted signal ho to sirf unhi users ko turant notify kar dete hain — taake
-  // unhe pata chale ke unke liye ek exclusive signal aayi hai, baaki users ko kuch nahi jata
+  // For a targeted signal, notify only those users right away, so they
+  // know an exclusive signal arrived for them; other users get nothing
   if (isTargeted) {
     await Promise.all(
       targetUserIds.map((uid: string) =>
@@ -70,7 +70,7 @@ export const getActiveSignals = async (req: AuthRequest, res: Response) => {
   const signals = await Signal.find({
     isActive: true,
     visibleUntil: { $gt: new Date() },
-    // Public signal (targetUserIds khali) YA is user ke liye specifically targeted ho
+    // A public signal (empty targetUserIds) OR one targeted at this user
     $or: [{ targetUserIds: { $size: 0 } }, { targetUserIds: req.userId }],
   })
     .select("-targetUserIds -createdBy")
@@ -110,8 +110,8 @@ export const followSignal = async (req: AuthRequest, res: Response) => {
     return res.status(400).json({ message: "This signal is no longer available to follow" });
   }
 
-  // Server-side bhi verify karo ke agar signal targeted hai, ye user usme shamil hai —
-  // taake koi seedha API call kar ke bypass na kar sake
+  // Verify on the server too that a targeted signal includes this user,
+  // so nobody can bypass it with a direct API call
   if (signal.targetUserIds && signal.targetUserIds.length > 0) {
     const isTargetedUser = signal.targetUserIds.some((id) => id.toString() === req.userId);
     if (!isTargetedUser) {

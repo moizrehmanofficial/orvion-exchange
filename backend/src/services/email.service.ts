@@ -33,7 +33,7 @@ export const sendOtpEmail = async (to: string, otp: string, purpose: string) => 
     });
   } catch (err) {
     if (process.env.NODE_ENV === "production") {
-      // OTP kabhi logs mein nahi jata
+      // The OTP never goes to the logs
       console.error("Failed to send email to", to, (err as Error).message);
       throw new Error("Could not send the email");
     }

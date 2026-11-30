@@ -27,7 +27,7 @@ export const uploadToR2 = async (
   return key;
 };
 
-// Private bucket ke liye ek temporary (10-minute) secure link banata hai — sirf admin panel ke liye
+// Creates a temporary (10-minute) secure link for the private bucket; admin panel only
 export const getSignedR2Url = async (key: string, expiresInSeconds = 600): Promise<string> => {
   const command = new GetObjectCommand({
     Bucket: process.env.R2_BUCKET_NAME!,

@@ -18,7 +18,7 @@ const run = async () => {
 
   const existing = await User.findOne({ email });
   if (existing) {
-    console.log("Admin pehle se bana hua hai:", email);
+    console.log("Admin already exists:", email);
     process.exit(0);
   }
 
@@ -34,7 +34,8 @@ const run = async () => {
     isEmailVerified: true,
   });
 
-  console.log("Admin ban gaya! Email:", email, "Password:", password);
+  // Never print the password: terminal output often ends up in hosting logs
+  console.log("Admin created:", email);
   await mongoose.disconnect();
   process.exit(0);
 };

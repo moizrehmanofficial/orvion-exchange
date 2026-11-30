@@ -11,7 +11,7 @@ export interface IWebPushSubscription extends Document {
 const webPushSubscriptionSchema = new Schema<IWebPushSubscription>(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    // endpoint har browser/device ka unique address hai, isliye unique index
+    // The endpoint is each browser/device's unique address, hence the unique index
     endpoint: { type: String, required: true, unique: true },
     keys: {
       p256dh: { type: String, required: true },

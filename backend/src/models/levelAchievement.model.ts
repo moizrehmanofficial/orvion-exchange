@@ -12,7 +12,7 @@ const levelAchievementSchema = new Schema<ILevelAchievement>({
   achievedAt: { type: Date, required: true, default: Date.now },
 });
 
-// Ek user ek level sirf ek dafa achieve karta hai
+// A user achieves each level only once
 levelAchievementSchema.index({ userId: 1, level: 1 }, { unique: true });
 levelAchievementSchema.index({ level: 1, achievedAt: -1 });
 

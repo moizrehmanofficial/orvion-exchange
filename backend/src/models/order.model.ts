@@ -6,7 +6,7 @@ export interface IOrder extends Document {
   coin: string;
   direction: "buy" | "sell";
   tradingBalanceAtOpen: number;
-  marginAmount: number; // trading balance ka 1% — display ke liye "kitne $ pe trade lagi hai"
+  marginAmount: number; // 1% of the trading balance, shown as "how many $ this trade uses"
   profitPercent: number;
   profitAmount: number;
   entryPrice: number;

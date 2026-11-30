@@ -6,7 +6,7 @@ export interface AvatarItem {
   price: number;
 }
 
-// Qeemat badalni ho to sirf yahan badlo
+// To change prices, change them here only
 const PREMIUM_PRICE = 9.99;
 const ULTRA_PRICE = 19.99;
 

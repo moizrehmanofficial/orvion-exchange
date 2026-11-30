@@ -8,7 +8,7 @@ const imageFilter = (req: any, file: any, cb: (error: Error | null, acceptFile?:
   else cb(new Error("Only JPEG, PNG, or WEBP images are allowed"));
 };
 
-// Basic ke liye koi file upload nahi — sirf text fields, koi multer middleware nahi lagta us route pe
+// Basic verification has no file upload: only text fields, so no multer middleware on that route
 export const uploadAdvanceKyc = multer({
   storage,
   fileFilter: imageFilter,

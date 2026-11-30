@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { apiClient } from "@/lib/apiClient";
 import { BackIcon, ShieldIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface Me {
   isTwoFAEnabled: boolean;
@@ -32,13 +33,13 @@ export default function TwoFAPage() {
       setSecret(res.data.secret);
       setStep("scan");
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const enable = useMutation({
     mutationFn: () => apiClient.post("/security/2fa/enable", { code }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["me"] }),
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const disable = useMutation({
@@ -47,7 +48,7 @@ export default function TwoFAPage() {
       queryClient.invalidateQueries({ queryKey: ["me"] });
       setCode("");
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   return (

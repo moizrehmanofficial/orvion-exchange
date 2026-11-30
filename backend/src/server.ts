@@ -34,10 +34,10 @@ initSentry();
 
 const app = express();
 
-// Proxy ke peeche asli client IP X-Forwarded-For se aata hai
+// Behind a proxy, the real client IP comes from X-Forwarded-For
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
-// Frontend (app.) aur API (api.) alag subdomains par hain, isliye cross-origin resource policy dheeli
+// The frontend (app.) and the API (api.) run on different subdomains, so the cross-origin resource policy is relaxed
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 
 const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:3000").split(",").map((s) => s.trim());
@@ -75,6 +75,11 @@ app.use("/api/market", marketRoutes);
 app.use("/api/referral", referralRoutes);
 app.use("/api/notification", notificationRoutes);
 
+// Unknown API paths answer with JSON, like every other API error
+app.use("/api", (req, res) => {
+  res.status(404).json({ message: "Not found" });
+});
+
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
@@ -89,7 +94,7 @@ process.on("unhandledRejection", (reason) => {
 process.on("uncaughtException", (err) => {
   console.error("Uncaught exception:", err);
   captureError(err);
-  // Process ki state ab bharosemand nahi: crash hone do, hosting platform khud restart kar dega
+  // The process state can no longer be trusted: let it crash, the hosting platform restarts it
   setTimeout(() => process.exit(1), 1000);
 });
 

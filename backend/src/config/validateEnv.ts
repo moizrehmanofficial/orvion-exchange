@@ -10,7 +10,7 @@ const REQUIRED = [
 
 const JWT_SECRETS = ["JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET", "JWT_2FA_SECRET"];
 
-// Production mein placeholder ya kamzor secrets ke saath server start hi nahi hoga
+// In production the server refuses to start with placeholder or weak secrets
 export const assertProductionConfig = () => {
   if (process.env.NODE_ENV !== "production") return;
 

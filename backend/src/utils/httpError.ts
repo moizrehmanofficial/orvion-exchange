@@ -1,5 +1,5 @@
-// Controller/transaction ke andar throw karo to user ko sahi status aur message milta hai.
-// Plain Error throw karne se hamesha generic 500 jata tha.
+// Throw this inside a controller/transaction and the user gets the right status and message.
+// Throwing a plain Error always produced a generic 500.
 export class HttpError extends Error {
   statusCode: number;
   constructor(statusCode: number, message: string) {

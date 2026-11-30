@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import type { IChartApi, ISeriesApi, UTCTimestamp } from "lightweight-charts";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import { ClockIcon, CheckIcon, TrendUpIcon, TrendDownIcon, ShieldIcon, BackIcon } from "@/components/icons";
 import { useCountdown } from "@/hooks/useCountdown";
+import { apiErrorMessage } from "@/lib/apiError";
 
 const SELF_TRADE_MIN_BALANCE = 5000;
 const COINS = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT"];
@@ -87,8 +89,9 @@ function CandlestickChart({
   height: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<any>(null);
-  const seriesRef = useRef<any>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const resizeHandlerRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -147,14 +150,14 @@ function CandlestickChart({
         }
       };
       window.addEventListener("resize", handleResize);
-      (chart as any)._resizeHandler = handleResize;
+      resizeHandlerRef.current = handleResize;
     });
 
     return () => {
       cancelled = true;
       if (chartRef.current) {
-        const handler = (chartRef.current as any)._resizeHandler;
-        if (handler) window.removeEventListener("resize", handler);
+        if (resizeHandlerRef.current) window.removeEventListener("resize", resizeHandlerRef.current);
+        resizeHandlerRef.current = null;
         chartRef.current.remove();
         chartRef.current = null;
         seriesRef.current = null;
@@ -184,8 +187,9 @@ function CandlestickChart({
           `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${timeframe}&limit=200`
         );
         const raw = await res.json();
-        const candles = raw.map((k: any[]) => ({
-          time: Math.floor(k[0] / 1000),
+        // Binance kline rows: [openTime, open, high, low, close, ...]
+        const candles = (raw as [number, string, string, string, string][]).map((k) => ({
+          time: Math.floor(k[0] / 1000) as UTCTimestamp,
           open: parseFloat(k[1]),
           high: parseFloat(k[2]),
           low: parseFloat(k[3]),
@@ -210,7 +214,7 @@ function CandlestickChart({
           const data = JSON.parse(event.data);
           const k = data.k;
           seriesRef.current.update({
-            time: Math.floor(k.t / 1000),
+            time: Math.floor(k.t / 1000) as UTCTimestamp,
             open: parseFloat(k.o),
             high: parseFloat(k.h),
             low: parseFloat(k.l),
@@ -314,10 +318,16 @@ function FullscreenChart({ symbol, onClose }: { symbol: string; onClose: () => v
 // ─── Order Book ──────────────────────────────────────────
 function OrderBook({ symbol }: { symbol: string }) {
   const [orderBook, setOrderBook] = useState<OrderBookData | null>(null);
-  const baseAsset = symbol.replace("USDT", ""); // "BTCUSDT" → "BTC", label ke liye dynamic
+  const baseAsset = symbol.replace("USDT", ""); // "BTCUSDT" → "BTC", for the dynamic label
+
+  // Clear the old coin's book as soon as the symbol changes
+  const [bookSymbol, setBookSymbol] = useState(symbol);
+  if (symbol !== bookSymbol) {
+    setBookSymbol(symbol);
+    setOrderBook(null);
+  }
 
   useEffect(() => {
-    setOrderBook(null);
     let isMounted = true;
     let ws: WebSocket | null = null;
     let reconnectTimeout: ReturnType<typeof setTimeout>;
@@ -361,7 +371,7 @@ function OrderBook({ symbol }: { symbol: string }) {
     };
   }, [symbol]);
 
-  // Reference-jaisa single-column list: asks (red) upar, current price beech mein bold, bids (green) neeche
+  // Single-column list like the reference: asks (red) on top, current price bold in the middle, bids (green) below
   const asks = (orderBook?.asks || []).slice(0, 8).reverse();
   const bids = (orderBook?.bids || []).slice(0, 8);
   const currentPrice = orderBook?.bids?.[0]?.price;
@@ -415,7 +425,7 @@ function TradePanel({ tradingBalance }: { tradingBalance: number }) {
   const [now, setNow] = useState(() => new Date());
   const presets = [1, 25, 50, 75, 100];
 
-  // Time-range display ko live rakhne ke liye har second update
+  // Update every second to keep the time-range display live
   useEffect(() => {
     const interval = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(interval);
@@ -439,8 +449,8 @@ function TradePanel({ tradingBalance }: { tradingBalance: number }) {
       );
       return;
     }
-    // Balance qualify karta hai, lekin manual self-trading engine abhi tak build nahi hua —
-    // isliye button silently kuch na kare, iski jagah user ko saaf batate hain
+    // The balance qualifies, but the manual self-trading engine is not built yet,
+    // so instead of the button silently doing nothing, we tell the user clearly
     setAlertMsg(
       "Self-trading is coming soon! For now, follow one of our signals from the \"Invited Me\" tab to start earning."
     );
@@ -703,7 +713,7 @@ export default function TradePage() {
 
       {followMutation.isError && (
         <div className="bg-red-50 text-red-600 text-sm rounded-lg px-3 py-2.5 mb-3">
-          {(followMutation.error as any)?.response?.data?.message || "Something went wrong"}
+          {apiErrorMessage(followMutation.error, "Something went wrong")}
         </div>
       )}
 

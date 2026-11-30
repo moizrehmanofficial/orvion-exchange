@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import { BackIcon, LockIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 export default function ChangePasswordPage() {
   const router = useRouter();
@@ -22,7 +23,7 @@ export default function ChangePasswordPage() {
       setCurrentPassword("");
       setNewPassword("");
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const handleSubmit = (e: FormEvent) => {

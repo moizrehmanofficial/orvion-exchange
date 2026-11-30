@@ -16,9 +16,9 @@ export const verifyRefreshToken = (token: string) => {
   return jwt.verify(token, process.env.JWT_REFRESH_SECRET!) as { userId: string };
 };
 
-// 2FA ke doosre step ke liye — password sahi hai lekin abhi login complete nahi hua.
-// Alag secret aur bohot chhoti expiry (5 min) — ye kabhi normal access token ki jagah
-// use nahi ho sakta, sirf /auth/login/2fa-verify endpoint isay accept karta hai.
+// For the second 2FA step: the password is correct but login is not complete yet.
+// Separate secret and a very short expiry (5 min); it can never replace a normal access
+// token, and only the /auth/login/2fa-verify endpoint accepts it.
 export const generateTwoFAPendingToken = (userId: string) => {
   return jwt.sign({ userId, purpose: "2fa_pending" }, process.env.JWT_2FA_SECRET!, {
     expiresIn: "5m",

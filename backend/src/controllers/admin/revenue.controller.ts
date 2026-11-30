@@ -38,10 +38,10 @@ export const getRevenue = async (req: AuthRequest, res: Response) => {
   res.json({ view: "net", totalRevenue: netRevenue, gatewayFee: disguisedGatewayFee, resetAt });
 };
 
-// Sirf Main Admin — purane deposits database mein waise hi rehte hain (kuch delete nahi hota),
-// sirf is tareekh ke BAAD wale deposits ab revenue calculation mein ginte hain. Main Admin
-// aur Sub Admin dono views isi ek reset-point se calculate hote hain, isliye ek reset dono ko
-// effect karta hai.
+// Main Admin only. Old deposits stay in the database unchanged (nothing is deleted);
+// only deposits AFTER this date count toward revenue. Both the Main Admin and
+// Sub Admin views are calculated from this one reset point, so one reset affects
+// both.
 export const resetRevenue = async (req: AuthRequest, res: Response) => {
   const now = new Date();
 

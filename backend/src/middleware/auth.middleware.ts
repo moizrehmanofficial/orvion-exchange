@@ -23,8 +23,8 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
     return res.status(401).json({ message: "Token is invalid or expired" });
   }
 
-  // Token valid hone ka matlab ye nahi ke user ab bhi allowed hai.
-  // Ban ya delete ke baad bhi token 15 minute zinda rehta tha.
+  // A valid token does not mean the user is still allowed.
+  // Before this check, a token stayed alive for 15 minutes even after a ban or delete.
   const user = await User.findById(userId).select("role isBanned").lean();
   if (!user || user.isBanned) {
     return res.status(401).json({ message: "Session invalid, please log in again" });

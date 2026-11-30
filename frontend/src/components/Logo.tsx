@@ -5,7 +5,7 @@ interface LogoProps {
   className?: string;
 }
 
-// Ek hi jagah se logo, taake size ya file badalni ho to sirf yahan badalna pade
+// One place for the logo, so changing its size or file only happens here
 export default function Logo({ size = 56, className = "" }: LogoProps) {
   return (
     <img

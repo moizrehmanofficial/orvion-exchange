@@ -19,7 +19,7 @@ function AutoBannerSlider({ banners }: { banners: Banner[] }) {
   const startX = useRef(0);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Auto-slide — sirf tab chalega jab user khud drag nahi kar raha
+  // Auto-slide: runs only while the user is not dragging
   useEffect(() => {
     if (banners.length <= 1 || isDragging) return;
     const interval = setInterval(() => {
@@ -41,7 +41,7 @@ function AutoBannerSlider({ banners }: { banners: Banner[] }) {
   const handleEnd = () => {
     if (!isDragging) return;
     const width = containerRef.current?.clientWidth || 1;
-    const threshold = width * 0.2; // 20% se zyada swipe kiya to slide change ho
+    const threshold = width * 0.2; // a swipe of more than 20% changes the slide
 
     if (dragOffset < -threshold && index < banners.length - 1) {
       setIndex((prev) => prev + 1);
@@ -54,14 +54,11 @@ function AutoBannerSlider({ banners }: { banners: Banner[] }) {
   };
 
   const handleClick = (link?: string) => {
-    // Agar user ne drag kiya hai (chahe click bhi trigger ho jaye), link mat kholo
+    // If the user dragged (even if a click also fires), do not open the link
     if (Math.abs(dragOffset) > 5) return;
     if (link) window.open(link, "_blank");
   };
 
-  const width = containerRef.current?.clientWidth || 0;
-  const baseTranslate = -index * width;
-  const translate = baseTranslate + dragOffset;
 
   return (
     <div>
@@ -79,7 +76,8 @@ function AutoBannerSlider({ banners }: { banners: Banner[] }) {
         <div
           className="flex h-full"
           style={{
-            transform: `translateX(${translate}px)`,
+            // Percent-based, so it stays correct at any screen width and after a resize
+            transform: `translateX(calc(${-index * 100}% + ${dragOffset}px))`,
             transition: isDragging ? "none" : "transform 0.35s ease-out",
           }}
         >
@@ -88,7 +86,6 @@ function AutoBannerSlider({ banners }: { banners: Banner[] }) {
               key={b._id}
               onClick={() => handleClick(b.link)}
               className="w-full h-full shrink-0"
-              style={{ width: width || "100%" }}
             >
               <img
                 src={b.imageUrl}

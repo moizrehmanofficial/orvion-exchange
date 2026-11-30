@@ -6,6 +6,7 @@ import { apiClient } from "@/lib/apiClient";
 import { useAuthStore } from "@/store/authStore";
 import { CrownIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
 import TabBar from "@/components/TabBar";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface AdminUser {
   _id: string;
@@ -92,7 +93,7 @@ function NewAdminForm({ onCreated }: { onCreated: () => void }) {
       queryClient.invalidateQueries({ queryKey: ["adminList"] });
       onCreated();
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const handleSubmit = (e: FormEvent) => {

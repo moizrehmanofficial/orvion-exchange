@@ -20,13 +20,13 @@ export const getAvatarSales = async (req: AuthRequest, res: Response) => {
   const mainAdmin = await isMainAdmin(req.userId!);
   const resetAt = await getAvatarResetAt();
 
-  // Manager ko Main Admin ke purchases nazar nahi aate (poori app ka rule)
+  // Managers never see the Main Admin's purchases (app-wide rule)
   let excluded: any[] = [];
   if (!mainAdmin) {
     excluded = (await User.find({ role: "main_admin" }).select("_id")).map((u) => u._id);
   }
 
-  // History list: poori history, reset se asar nahi
+  // History list: the full history, not affected by a reset
   const filter: any = { type: "avatar_purchase" };
   if (search) {
     const term = toSearchText(search);
@@ -43,7 +43,7 @@ export const getAvatarSales = async (req: AuthRequest, res: Response) => {
     filter.userId = { $nin: excluded };
   }
 
-  // Revenue: sirf reset ke baad ki purchases
+  // Revenue: only purchases after the last reset
   const revenueMatch: any = { type: "avatar_purchase", createdAt: { $gt: resetAt } };
   if (excluded.length) revenueMatch.userId = { $nin: excluded };
 
@@ -97,7 +97,7 @@ export const getAvatarSales = async (req: AuthRequest, res: Response) => {
     total,
     page: pageNum,
     totalPages: Math.ceil(total / limitNum),
-    // Sirf Main Admin ko reset ki jankari milti hai
+    // Only the Main Admin sees reset details
     canReset: mainAdmin,
     resetAt: mainAdmin ? resetAt : undefined,
     revenue: {
@@ -108,8 +108,8 @@ export const getAvatarSales = async (req: AuthRequest, res: Response) => {
   });
 };
 
-// Sirf Main Admin (route par requireMainAdmin bhi laga hai). Kuch delete nahi hota,
-// sirf revenue ginne ka starting point aage hota hai.
+// Main Admin only (the route also uses requireMainAdmin). Nothing is deleted;
+// only the starting point for counting revenue moves forward.
 export const resetAvatarRevenue = async (req: AuthRequest, res: Response) => {
   const now = new Date();
 

@@ -18,7 +18,7 @@ const CHUNK_SIZE = 100;
 const sendToSubscriptions = async (subs: any[], payload: PushPayload) => {
   const body = JSON.stringify(payload);
 
-  // 100-100 ke chunks mein, taake hazaron subscriptions ek saath na phatein
+  // In chunks of 100, so thousands of subscriptions are not sent at once
   for (let i = 0; i < subs.length; i += CHUNK_SIZE) {
     const chunk = subs.slice(i, i + CHUNK_SIZE);
     await Promise.all(
@@ -27,10 +27,10 @@ const sendToSubscriptions = async (subs: any[], payload: PushPayload) => {
           await webpush.sendNotification(
             { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } } as any,
             body,
-            { TTL: 60 * 60 * 24 } // device offline ho to 24 ghante tak deliver karne ki koshish
+            { TTL: 60 * 60 * 24 } // if the device is offline, keep trying to deliver for 24 hours
           );
         } catch (err: any) {
-          // 404/410 matlab subscription expire ho chuki hai (permission hata di, app uninstall)
+          // 404/410 means the subscription expired (permission removed, app uninstalled)
           if (err.statusCode === 404 || err.statusCode === 410) {
             await WebPushSubscription.deleteOne({ _id: sub._id });
           } else {
@@ -48,7 +48,7 @@ export const sendPushToUsers = async (userIds: unknown[], payload: PushPayload) 
   await sendToSubscriptions(subs, payload);
 };
 
-// Broadcast ke liye: saari subscriptions, 500-500 ke batches mein
+// For broadcasts: all subscriptions, in batches of 500
 export const sendPushToAll = async (payload: PushPayload) => {
   let lastId: any = null;
   while (true) {

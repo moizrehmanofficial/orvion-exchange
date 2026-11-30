@@ -8,7 +8,7 @@ export const getMyNotifications = async (req: AuthRequest, res: Response) => {
   const me = await User.findById(req.userId).select("createdAt");
   if (!me) return res.status(404).json({ message: "User not found" });
 
-  // Naye user ko register hone se pehle ke broadcasts nahi dikhte
+  // A new user does not see broadcasts sent before they registered
   const items: any[] = await Notification.find({
     $or: [
       { userId: req.userId },
@@ -39,7 +39,7 @@ export const markNotificationRead = async (req: AuthRequest, res: Response) => {
     if (n.userId.toString() !== req.userId) return res.status(404).json({ message: "Notification not found" });
     await Notification.updateOne({ _id: id }, { isRead: true });
   } else {
-    // Broadcast: sirf is user ka read-record banta hai, baqi users par koi asar nahi
+    // Broadcast: only this user's read record is created, other users are not affected
     await BroadcastRead.updateOne(
       { userId: req.userId, notificationId: id },
       { $setOnInsert: { userId: req.userId, notificationId: id } },

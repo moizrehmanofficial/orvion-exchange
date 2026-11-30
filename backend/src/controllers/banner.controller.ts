@@ -5,7 +5,7 @@ import { redisClient } from "../config/redis";
 import { AuthRequest } from "../middleware/auth.middleware";
 
 const CACHE_KEY = "banners:active";
-const CACHE_SECONDS = 600; // 10 minute, signed URL is se zyada der valid hona chahiye
+const CACHE_SECONDS = 600; // 10 minutes; the signed URL must stay valid longer than this
 
 export const getActiveBanners = async (req: AuthRequest, res: Response) => {
   const cached = await redisClient.get(CACHE_KEY);

@@ -52,15 +52,15 @@ export const calculateReferralBonus = (depositAmount: number): number => {
   return roundMoney(depositAmount * REFERRAL_BONUS_PERCENT);
 };
 
-// Referral/welcome bonus sirf tab milta hai jab deposit amount $100 ka exact
-// multiple ho ($100, $200, $300, ... $1000, ...) — koi bhi non-round amount
-// (jaisa $150) bonus qualify nahi karta
+// The referral/welcome bonus is given only when the deposit amount is an exact
+// multiple of $100 ($100, $200, $300, ... $1000, ...); any non-round amount
+// (such as $150) does not qualify for the bonus
 // export const isBonusEligibleAmount = (amount: number): boolean => amount % 100 === 0;
 
 export const isDepositShortfallAcceptable = (payAmount: number, actuallyPaid: number): boolean => {
   if (payAmount <= 0) return false;
   const shortfallRatio = 1 - actuallyPaid / payAmount;
-  // 1e-9: floating point ki wajah se exactly 3% shortfall (1 - 97/100 = 0.030000000000000027) reject ho jata tha
+  // 1e-9: because of floating point, an exact 3% shortfall (1 - 97/100 = 0.030000000000000027) used to be rejected
   return shortfallRatio <= DEPOSIT_SHORTFALL_TOLERANCE_PERCENT + 1e-9;
 };
 

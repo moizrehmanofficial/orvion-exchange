@@ -18,9 +18,9 @@ const ADDRESS_PATTERNS: Record<Network, RegExp> = {
   BEP20: /^0x[a-fA-F0-9]{40}$/,
 };
 
-// Type guard: true aane ke baad TypeScript network ko "TRC20" | "ERC20" | "BEP20" maanta hai.
-// hasOwnProperty isliye ke "constructor" ya "toString" jaisi strings plain-object lookup mein
-// truthy nikalti thin aur aage .test() par 500 error aata.
+// Type guard: once it returns true, TypeScript treats network as "TRC20" | "ERC20" | "BEP20".
+// hasOwnProperty is used because strings such as "constructor" or "toString" were truthy in a
+// plain-object lookup and the later .test() call threw a 500 error.
 const isNetwork = (value: unknown): value is Network =>
   typeof value === "string" && Object.prototype.hasOwnProperty.call(ADDRESS_PATTERNS, value);
 
@@ -44,8 +44,8 @@ const parseAddressInput = (
   return { network, address: cleanAddress, label: cleanLabel };
 };
 
-// OTP is exact network+address se bandha hota hai: ek address ke liye mangwaya OTP
-// kisi doosre address ko confirm nahi kar sakta.
+// The OTP is bound to this exact network+address: an OTP requested for one address
+// cannot confirm a different address.
 const otpIdentifier = (userId: string, network: string, address: string) =>
   `${userId}:${crypto.createHash("sha256").update(`${network}|${address}`).digest("hex").slice(0, 24)}`;
 

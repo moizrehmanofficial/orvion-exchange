@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import { BackIcon, HistoryIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface WithdrawalAddress {
   _id: string;
@@ -47,7 +48,7 @@ export default function WithdrawPage() {
       queryClient.invalidateQueries({ queryKey: ["wallet"] });
       router.push("/assets/withdrawals");
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const handleSubmit = (e: FormEvent) => {

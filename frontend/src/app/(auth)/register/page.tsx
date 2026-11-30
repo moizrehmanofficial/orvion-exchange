@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, FormEvent, Suspense, useEffect } from "react";
+import { useState, FormEvent, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiClient } from "@/lib/apiClient";
 import Logo from "@/components/Logo";
 import { useAuthStore } from "@/store/authStore";
 import { EyeIcon, EyeOffIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 function RegisterPageContent() {
   const router = useRouter();
@@ -19,18 +20,14 @@ function RegisterPageContent() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [referralCode, setReferralCode] = useState("");
+  // Fill in the code automatically for a user who arrived through a referral link
+  const [referralCode, setReferralCode] = useState(() => (searchParams.get("ref") || "").toUpperCase());
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Referral link se aaye hue user ke liye code khud-b-khud fill ho jaye
-  useEffect(() => {
-    const ref = searchParams.get("ref");
-    if (ref) setReferralCode(ref.toUpperCase());
-  }, [searchParams]);
 
   const cleanUsername = (val: string) => val.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -59,8 +56,8 @@ function RegisterPageContent() {
     try {
       await apiClient.post("/auth/register/request-otp", { email });
       setStep("otp");
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Something went wrong");
+    } catch (err) {
+      setError(apiErrorMessage(err, "Something went wrong"));
     } finally {
       setLoading(false);
     }
@@ -82,8 +79,8 @@ function RegisterPageContent() {
       setAccessToken(res.data.accessToken);
       setUser(res.data.user);
       router.replace("/home");
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Invalid or expired OTP");
+    } catch (err) {
+      setError(apiErrorMessage(err, "Invalid or expired OTP"));
     } finally {
       setLoading(false);
     }
