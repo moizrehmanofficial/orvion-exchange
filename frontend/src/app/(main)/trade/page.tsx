@@ -1,15 +1,36 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import type { IChartApi, ISeriesApi, UTCTimestamp } from "lightweight-charts";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
-import { ClockIcon, CheckIcon, TrendUpIcon, TrendDownIcon, ShieldIcon, BackIcon } from "@/components/icons";
-import { useCountdown } from "@/hooks/useCountdown";
 import { apiErrorMessage } from "@/lib/apiError";
+import { useLiveTickers } from "@/hooks/useLiveTickers";
+import { fmtPrice, fmtPct, fmtUsd, fmtDateTime, baseAsset } from "@/lib/format";
+import CandlestickChart, { TIMEFRAMES } from "@/components/trade/CandlestickChart";
+import OrderBook from "@/components/trade/OrderBook";
+import {
+  Header,
+  HeaderIconButton,
+  Sheet,
+  Icon,
+  Tabs,
+  Button,
+  BottomSheet,
+  InfoRow,
+  DirectionBadge,
+  StatusPill,
+  ListState,
+  CoinIcon,
+  Select,
+  toast,
+} from "@/components/ui";
 
-const SELF_TRADE_MIN_BALANCE = 5000;
 const COINS = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT"];
+// Same numbers the backend uses when a signal is followed (shown as estimates)
+const MARGIN_PERCENT = 0.01;
+const ESTIMATED_ROI = 0.68;
+const PAGE_SIZE = 10;
 
 interface Signal {
   _id: string;
@@ -18,10 +39,13 @@ interface Signal {
   direction: "buy" | "sell";
   durationMinutes: number;
   followerCount: number;
+  visibleUntil?: string;
+  createdAt?: string;
 }
 
 interface Order {
   _id: string;
+  signalId?: string;
   coin: string;
   direction: "buy" | "sell";
   marginAmount: number;
@@ -31,283 +55,59 @@ interface Order {
   expiresAt: string;
   status: "active" | "completed" | "cancelled";
   openedAt: string;
+  closedAt?: string;
 }
 
-interface OrderBookLevel {
-  price: number;
-  quantity: number;
-}
-
-interface OrderBookData {
-  bids: OrderBookLevel[];
-  asks: OrderBookLevel[];
-}
-
-interface WalletData {
-  tradingBalance: number;
-}
-
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex justify-between py-1.5 text-sm">
-      <span className="text-slate-400">{label}</span>
-      <span className="text-slate-800 font-medium">{value}</span>
-    </div>
-  );
-}
-
-function DirectionBadge({ direction }: { direction: "buy" | "sell" }) {
-  const isBuy = direction === "buy";
-  return (
-    <span
-      className={`flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full uppercase ${
-        isBuy ? "bg-green-50 text-green-600" : "bg-red-50 text-red-600"
-      }`}
-    >
-      {isBuy ? <TrendUpIcon /> : <TrendDownIcon />}
-      {direction}
-    </span>
-  );
-}
-
-// ─── Chart ───────────────────────────────────────────────
-const TIMEFRAMES = [
-  { label: "1m", interval: "1m" },
-  { label: "15m", interval: "15m" },
-  { label: "1h", interval: "1h" },
-  { label: "4h", interval: "4h" },
-  { label: "1D", interval: "1d" },
-];
-
-function CandlestickChart({
-  symbol,
-  timeframe,
-  height,
-}: {
-  symbol: string;
-  timeframe: string;
-  height: number;
-}) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<IChartApi | null>(null);
-  const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
-  const resizeHandlerRef = useRef<(() => void) | null>(null);
-
+/** Re-renders every second */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (!containerRef.current) return;
-    let cancelled = false;
-
-    import("lightweight-charts").then(({ createChart, ColorType, CandlestickSeries }) => {
-      if (cancelled || !containerRef.current) return;
-
-      const chart = createChart(containerRef.current, {
-        layout: {
-          background: { type: ColorType.Solid, color: "#ffffff" },
-          textColor: "#64748b",
-          attributionLogo: false,
-        },
-        grid: {
-          vertLines: { color: "#f1f5f9" },
-          horzLines: { color: "#f1f5f9" },
-        },
-        width: containerRef.current.clientWidth,
-        height,
-        timeScale: { timeVisible: true, secondsVisible: false, borderColor: "#e2e8f0" },
-        rightPriceScale: { borderColor: "#e2e8f0" },
-        crosshair: { mode: 0 },
-        handleScroll: {
-          mouseWheel: true,
-          pressedMouseMove: true,
-          horzTouchDrag: true,
-          vertTouchDrag: true,
-        },
-        handleScale: {
-          axisPressedMouseMove: true,
-          mouseWheel: true,
-          pinch: true,
-        },
-      });
-
-      if (cancelled) {
-        chart.remove();
-        return;
-      }
-
-      const series = chart.addSeries(CandlestickSeries, {
-        upColor: "#16a34a",
-        downColor: "#ef4444",
-        borderVisible: false,
-        wickUpColor: "#16a34a",
-        wickDownColor: "#ef4444",
-      });
-
-      chartRef.current = chart;
-      seriesRef.current = series;
-
-      const handleResize = () => {
-        if (containerRef.current) {
-          chart.applyOptions({ width: containerRef.current.clientWidth });
-        }
-      };
-      window.addEventListener("resize", handleResize);
-      resizeHandlerRef.current = handleResize;
-    });
-
-    return () => {
-      cancelled = true;
-      if (chartRef.current) {
-        if (resizeHandlerRef.current) window.removeEventListener("resize", resizeHandlerRef.current);
-        resizeHandlerRef.current = null;
-        chartRef.current.remove();
-        chartRef.current = null;
-        seriesRef.current = null;
-      }
-    };
-  }, [height]);
-
-  useEffect(() => {
-    let isMounted = true;
-    let ws: WebSocket | null = null;
-    let reconnectTimeout: ReturnType<typeof setTimeout>;
-
-    const waitForSeries = async () => {
-      let attempts = 0;
-      while (!seriesRef.current && isMounted && attempts < 50) {
-        await new Promise((r) => setTimeout(r, 100));
-        attempts++;
-      }
-    };
-
-    const loadHistoricalAndConnect = async () => {
-      await waitForSeries();
-      if (!isMounted || !seriesRef.current) return;
-
-      try {
-        const res = await fetch(
-          `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${timeframe}&limit=200`
-        );
-        const raw = await res.json();
-        // Binance kline rows: [openTime, open, high, low, close, ...]
-        const candles = (raw as [number, string, string, string, string][]).map((k) => ({
-          time: Math.floor(k[0] / 1000) as UTCTimestamp,
-          open: parseFloat(k[1]),
-          high: parseFloat(k[2]),
-          low: parseFloat(k[3]),
-          close: parseFloat(k[4]),
-        }));
-        if (isMounted && seriesRef.current) {
-          seriesRef.current.setData(candles);
-          chartRef.current?.timeScale().fitContent();
-        }
-      } catch (err) {
-        console.error("Failed to load candles:", err);
-      }
-
-      if (!isMounted) return;
-
-      const connect = () => {
-        const wsSymbol = symbol.toLowerCase();
-        ws = new WebSocket(`wss://stream.binance.com:9443/ws/${wsSymbol}@kline_${timeframe}`);
-
-        ws.onmessage = (event) => {
-          if (!isMounted || !seriesRef.current) return;
-          const data = JSON.parse(event.data);
-          const k = data.k;
-          seriesRef.current.update({
-            time: Math.floor(k.t / 1000) as UTCTimestamp,
-            open: parseFloat(k.o),
-            high: parseFloat(k.h),
-            low: parseFloat(k.l),
-            close: parseFloat(k.c),
-          });
-        };
-
-        ws.onclose = () => {
-          if (isMounted) reconnectTimeout = setTimeout(connect, 2000);
-        };
-        ws.onerror = () => ws?.close();
-      };
-
-      connect();
-    };
-
-    loadHistoricalAndConnect();
-
-    return () => {
-      isMounted = false;
-      clearTimeout(reconnectTimeout);
-      ws?.close();
-    };
-  }, [symbol, timeframe]);
-
-  return <div ref={containerRef} />;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
 }
 
-function CandlestickIcon() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-      <line x1="6" y1="3" x2="6" y2="21" stroke="#16a34a" strokeWidth="1.5" />
-      <rect x="4" y="8" width="4" height="7" rx="0.5" fill="#16a34a" />
-      <line x1="12" y1="2" x2="12" y2="14" stroke="#ef4444" strokeWidth="1.5" />
-      <rect x="10" y="5" width="4" height="6" rx="0.5" fill="#ef4444" />
-      <line x1="18" y1="6" x2="18" y2="22" stroke="#16a34a" strokeWidth="1.5" />
-      <rect x="16" y="11" width="4" height="8" rx="0.5" fill="#16a34a" />
-    </svg>
-  );
-}
+const formatLeft = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const pad = (n: number) => n.toString().padStart(2, "0");
+  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+};
 
-function ChartLauncher({ symbol, onOpen }: { symbol: string; onOpen: () => void }) {
-  return (
-    <button
-      onClick={onOpen}
-      className="w-full flex items-center justify-between bg-white rounded-2xl shadow-sm border border-slate-100 px-4 py-3.5 mb-3"
-    >
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center">
-          <CandlestickIcon />
-        </div>
-        <div className="text-left">
-          <p className="text-sm font-semibold text-slate-900">{symbol.replace("USDT", "")}/USDT Chart</p>
-          <p className="text-xs text-slate-400">Tap to view live candlestick chart</p>
-        </div>
-      </div>
-      <span className="text-slate-300 text-lg">›</span>
-    </button>
-  );
-}
-
+// ─── Full-screen chart ───────────────────────────────────
 function FullscreenChart({ symbol, onClose }: { symbol: string; onClose: () => void }) {
   const [timeframe, setTimeframe] = useState("15m");
 
   return (
-    <div className="fixed inset-0 bg-black/40 z-50 flex justify-center">
-      <div className="w-full max-w-[430px] bg-white flex flex-col">
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-100 shrink-0">
-          <button onClick={onClose} className="text-slate-600">
-            <BackIcon />
+    <div className="fixed inset-0 z-[60] flex justify-center bg-black/40">
+      <div className="w-full max-w-[480px] bg-white flex flex-col animate-fade-in">
+        <div className="flex items-center gap-2 px-2 h-14 border-b border-line shrink-0 pt-[env(safe-area-inset-top)]">
+          <button type="button" onClick={onClose} aria-label="Close chart" className="w-10 h-10 flex items-center justify-center text-ink">
+            <Icon name="back" size={24} />
           </button>
-          <h1 className="text-base font-semibold">{symbol.replace("USDT", "")}/USDT</h1>
+          <h2 className="text-[17px] font-semibold text-ink">{baseAsset(symbol)}/USDT</h2>
         </div>
-
-        <div className="flex gap-1 p-2 border-b border-slate-50 shrink-0">
+        <div className="flex gap-1 px-3 py-2 shrink-0">
           {TIMEFRAMES.map((tf) => (
             <button
               key={tf.interval}
+              type="button"
               onClick={() => setTimeframe(tf.interval)}
-              className={`px-2.5 py-1 rounded-md text-xs font-medium ${
-                timeframe === tf.interval ? "bg-blue-50 text-blue-600" : "text-slate-400"
+              className={`h-7 px-3 rounded-full text-[12px] font-medium ${
+                timeframe === tf.interval ? "bg-primary-tint text-primary" : "text-ink-2"
               }`}
             >
               {tf.label}
             </button>
           ))}
         </div>
-
         <div className="shrink-0">
-          <CandlestickChart symbol={symbol} timeframe={timeframe} height={280} />
+          <CandlestickChart symbol={symbol} timeframe={timeframe} height={300} />
         </div>
-
-        <div className="flex-1 overflow-y-auto p-3">
+        <div className="flex-1 overflow-y-auto p-4">
           <OrderBook symbol={symbol} />
         </div>
       </div>
@@ -315,338 +115,242 @@ function FullscreenChart({ symbol, onClose }: { symbol: string; onClose: () => v
   );
 }
 
-// ─── Order Book ──────────────────────────────────────────
-function OrderBook({ symbol }: { symbol: string }) {
-  const [orderBook, setOrderBook] = useState<OrderBookData | null>(null);
-  const baseAsset = symbol.replace("USDT", ""); // "BTCUSDT" → "BTC", for the dynamic label
-
-  // Clear the old coin's book as soon as the symbol changes
-  const [bookSymbol, setBookSymbol] = useState(symbol);
-  if (symbol !== bookSymbol) {
-    setBookSymbol(symbol);
-    setOrderBook(null);
-  }
-
-  useEffect(() => {
-    let isMounted = true;
-    let ws: WebSocket | null = null;
-    let reconnectTimeout: ReturnType<typeof setTimeout>;
-
-    const connect = () => {
-      const wsSymbol = symbol.toLowerCase();
-      ws = new WebSocket(`wss://stream.binance.com:9443/ws/${wsSymbol}@depth20@100ms`);
-
-      ws.onmessage = (event) => {
-        if (!isMounted) return;
-        const data = JSON.parse(event.data);
-        setOrderBook({
-          bids: (data.bids || []).map(([price, qty]: [string, string]) => ({
-            price: parseFloat(price),
-            quantity: parseFloat(qty),
-          })),
-          asks: (data.asks || []).map(([price, qty]: [string, string]) => ({
-            price: parseFloat(price),
-            quantity: parseFloat(qty),
-          })),
-        });
-      };
-
-      ws.onclose = () => {
-        if (isMounted) {
-          reconnectTimeout = setTimeout(connect, 2000);
-        }
-      };
-
-      ws.onerror = () => {
-        ws?.close();
-      };
-    };
-
-    connect();
-
-    return () => {
-      isMounted = false;
-      clearTimeout(reconnectTimeout);
-      ws?.close();
-    };
-  }, [symbol]);
-
-  // Single-column list like the reference: asks (red) on top, current price bold in the middle, bids (green) below
-  const asks = (orderBook?.asks || []).slice(0, 8).reverse();
-  const bids = (orderBook?.bids || []).slice(0, 8);
-  const currentPrice = orderBook?.bids?.[0]?.price;
+// ─── Signal card (copy trading) ──────────────────────────
+function SignalCard({
+  signal,
+  following,
+  now,
+  onFollow,
+}: {
+  signal: Signal;
+  following: boolean;
+  now: number;
+  onFollow: () => void;
+}) {
+  const left = signal.visibleUntil ? new Date(signal.visibleUntil).getTime() - now : null;
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden p-3 h-full">
-      <div className="flex justify-between text-[10px] text-slate-400 mb-1.5 px-0.5">
-        <span>Price (USDT)</span>
-        <span>Quantity ({baseAsset})</span>
-      </div>
-
-      {!orderBook ? (
-        <p className="text-center text-xs text-slate-400 py-8">Connecting...</p>
-      ) : (
-        <div>
-          {asks.map((a, i) => (
-            <div key={`ask-${i}`} className="flex justify-between text-[11px] leading-5">
-              <span className="text-red-500 font-mono tabular-nums">{a.price.toFixed(2)}</span>
-              <span className="text-slate-500 font-mono tabular-nums">{a.quantity.toFixed(3)}</span>
-            </div>
-          ))}
-
-          <div className="text-center text-base font-bold text-slate-900 py-1.5 my-1">
-            {currentPrice?.toFixed(2) || "—"}
-          </div>
-
-          {bids.map((b, i) => (
-            <div key={`bid-${i}`} className="flex justify-between text-[11px] leading-5">
-              <span className="text-green-600 font-mono tabular-nums">{b.price.toFixed(2)}</span>
-              <span className="text-slate-500 font-mono tabular-nums">{b.quantity.toFixed(3)}</span>
-            </div>
-          ))}
+    <div className="bg-card rounded-card p-4 mb-3">
+      <div className="flex items-start gap-3 mb-3">
+        <CoinIcon symbol={signal.coin} size={36} />
+        <div className="flex-1 min-w-0">
+          <p className="text-[15px] font-semibold text-ink truncate">{signal.title}</p>
+          <p className="text-[12px] text-ink-2">
+            {baseAsset(signal.coin)}/USDT
+            {signal.createdAt && <span className="num"> · {fmtDateTime(signal.createdAt)}</span>}
+          </p>
         </div>
-      )}
-    </div>
-  );
-}
-
-// ─── Long/Short Panel (locked under $5000) ──────────────
-const DURATIONS = [
-  { label: "60s", seconds: 60 },
-  { label: "120s", seconds: 120 },
-  { label: "300s", seconds: 300 },
-];
-
-function TradePanel({ tradingBalance }: { tradingBalance: number }) {
-  const [percent, setPercent] = useState(0);
-  const [durationIndex, setDurationIndex] = useState(0);
-  const [direction, setDirection] = useState<"long" | "short">("long");
-  const [alertMsg, setAlertMsg] = useState("");
-  const [now, setNow] = useState(() => new Date());
-  const presets = [1, 25, 50, 75, 100];
-
-  // Update every second to keep the time-range display live
-  useEffect(() => {
-    const interval = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const quantity = (tradingBalance * percent) / 100;
-  const durationSeconds = DURATIONS[durationIndex].seconds;
-  const endTime = new Date(now.getTime() + durationSeconds * 1000);
-  const formatTime = (d: Date) => d.toTimeString().slice(0, 5);
-
-  const handleQuantityInput = (val: string) => {
-    const num = parseFloat(val) || 0;
-    const newPercent = tradingBalance > 0 ? Math.min(100, Math.max(0, (num / tradingBalance) * 100)) : 0;
-    setPercent(Math.round(newPercent));
-  };
-
-  const handleTrade = () => {
-    if (tradingBalance < SELF_TRADE_MIN_BALANCE) {
-      setAlertMsg(
-        `Minimum $${SELF_TRADE_MIN_BALANCE.toLocaleString()} Trading Wallet balance is required for self-trading. Your current balance is $${tradingBalance.toFixed(2)}.`
-      );
-      return;
-    }
-    // The balance qualifies, but the manual self-trading engine is not built yet,
-    // so instead of the button silently doing nothing, we tell the user clearly
-    setAlertMsg(
-      "Self-trading is coming soon! For now, follow one of our signals from the \"Invited Me\" tab to start earning."
-    );
-  };
-
-  return (
-    <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-3 h-full">
-      {/* Long/Short direction selector — ribbon style */}
-      <div className="flex rounded-lg overflow-hidden mb-3 h-8">
-        <button
-          onClick={() => setDirection("long")}
-          className={`flex-1 flex items-center justify-center text-xs font-semibold ${
-            direction === "long" ? "bg-green-500 text-white" : "bg-green-50 text-green-600"
-          }`}
-        >
-          Long
-        </button>
-        <button
-          onClick={() => setDirection("short")}
-          className={`flex-1 flex items-center justify-center text-xs font-semibold ${
-            direction === "short" ? "bg-red-500 text-white" : "bg-red-50 text-red-500"
-          }`}
-        >
-          Short
-        </button>
-      </div>
-
-      <label className="text-[11px] font-medium text-slate-500 mb-1 block">Duration</label>
-      <select
-        value={durationIndex}
-        onChange={(e) => setDurationIndex(parseInt(e.target.value))}
-        className="w-full border border-slate-200 rounded-lg px-2.5 py-2 mb-2.5 text-xs"
-      >
-        {DURATIONS.map((d, i) => (
-          <option key={d.label} value={i}>
-            {d.label}
-          </option>
-        ))}
-      </select>
-
-      <label className="text-[11px] font-medium text-slate-500 mb-1 block">Time Range</label>
-      <div className="w-full border border-slate-200 rounded-lg px-2.5 py-2 mb-2.5 text-xs text-slate-600">
-        {formatTime(now)} - {formatTime(endTime)}
-      </div>
-
-      <div className="flex justify-between items-center mb-1">
-        <label className="text-[11px] font-medium text-slate-500">Quantity</label>
-        <span className="text-[11px] text-slate-400">{percent}%</span>
-      </div>
-      <input
-        type="number"
-        min={0}
-        max={tradingBalance}
-        value={quantity.toFixed(2)}
-        onChange={(e) => handleQuantityInput(e.target.value)}
-        className="w-full border border-slate-200 rounded-lg px-2.5 py-2 mb-2 text-xs font-mono"
-      />
-
-      <input
-        type="range"
-        min={1}
-        max={100}
-        step={1}
-        value={percent}
-        onChange={(e) => setPercent(parseInt(e.target.value))}
-        className="w-full mb-1.5 accent-blue-600"
-      />
-      <div className="flex justify-between gap-1 mb-3">
-        {presets.map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => setPercent(p)}
-            className={`flex-1 text-[9px] py-0.5 rounded font-medium ${
-              percent === p ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-400"
-            }`}
-          >
-            {p}%
-          </button>
-        ))}
-      </div>
-
-      <button
-        onClick={handleTrade}
-        className={`w-full text-white font-semibold py-2.5 rounded-lg mb-2 ${
-          direction === "long" ? "bg-green-600 active:bg-green-700" : "bg-red-500 active:bg-red-600"
-        }`}
-      >
-        {direction.toUpperCase()}
-      </button>
-
-      <p className="text-[10px] text-slate-400 flex items-center gap-1">
-        <span>⇄</span> Available: ${tradingBalance.toFixed(2)}
-      </p>
-
-      {alertMsg && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-6" onClick={() => setAlertMsg("")}>
-          <div
-            className="bg-white rounded-2xl p-5 max-w-[320px] w-full text-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="w-12 h-12 bg-orange-50 text-orange-500 rounded-full flex items-center justify-center mx-auto mb-3">
-              <ShieldIcon />
-            </div>
-            <p className="text-sm font-semibold text-slate-800 mb-1.5">
-              {tradingBalance < SELF_TRADE_MIN_BALANCE ? "Self-Trading Unavailable" : "Coming Soon"}
-            </p>
-            <p className="text-xs text-slate-500 mb-4">{alertMsg}</p>
-            <button
-              onClick={() => setAlertMsg("")}
-              className="w-full bg-blue-600 text-white text-sm font-medium py-2.5 rounded-xl"
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── Follow Signal Card ──────────────────────────────────
-function SignalCard({ signal, onFollow, isPending }: { signal: Signal; onFollow: () => void; isPending: boolean }) {
-  return (
-    <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-3">
-      <div className="flex justify-between items-start mb-2">
-        <p className="font-semibold text-slate-900">{signal.title}</p>
         <DirectionBadge direction={signal.direction} />
       </div>
-      <Row label="Trading Pair" value={signal.coin} />
-      <Row label="Purchase Duration" value={`${signal.durationMinutes} min`} />
-      <Row label="Estimated ROI" value={<span className="text-green-600">68%</span>} />
-      <Row label="Followers" value={signal.followerCount} />
-      <button
-        onClick={onFollow}
-        disabled={isPending}
-        className="w-full mt-3 bg-blue-600 hover:bg-blue-700 transition text-white text-sm font-medium py-2.5 rounded-xl disabled:opacity-50"
-      >
-        {isPending ? "Following..." : "Follow"}
-      </button>
-    </div>
-  );
-}
 
-// ─── Order Card ──────────────────────────────────────────
-function OrderCard({ order }: { order: Order }) {
-  const countdown = useCountdown(order.expiresAt);
-  const isActive = order.status === "active";
-
-  return (
-    <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-3">
-      <div className="flex justify-between items-center mb-2">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-slate-900">{order.coin}</span>
-          <DirectionBadge direction={order.direction} />
-        </div>
-        {isActive ? (
-          <span className="flex items-center gap-1 text-orange-500 text-xs font-medium bg-orange-50 px-2 py-1 rounded-full">
-            <ClockIcon /> {countdown}
-          </span>
-        ) : (
-          <span className="flex items-center gap-1 text-green-600 text-xs font-medium bg-green-50 px-2 py-1 rounded-full">
-            <CheckIcon /> Completed
-          </span>
+      <div className="bg-white rounded-field px-3 py-1.5 mb-3">
+        <InfoRow label="Duration" value={`${signal.durationMinutes} min`} />
+        <InfoRow label="Estimated ROI" value={`${ESTIMATED_ROI * 100}%`} valueClassName="text-success" />
+        <InfoRow label="Followers" value={signal.followerCount.toLocaleString("en-US")} />
+        {left !== null && (
+          <InfoRow
+            label="Closes in"
+            value={left > 0 ? formatLeft(left) : "Closed"}
+            valueClassName={left > 0 && left < 60_000 ? "text-danger" : "text-ink"}
+          />
         )}
       </div>
-      <Row label="Margin" value={`$${(order.marginAmount ?? 0).toFixed(2)}`} />
-      <Row label="Entry Price" value={`$${(order.entryPrice ?? 0).toFixed(2)}`} />
-      {order.exitPrice !== undefined && order.exitPrice !== null && (
-        <Row label="Exit Price" value={`$${order.exitPrice.toFixed(2)}`} />
+
+      {following ? (
+        <Button
+          variant="secondary"
+          onClick={() => toast.info("You already followed this signal")}
+          className="text-ink-2!"
+          aria-disabled
+        >
+          <Icon name="check" size={18} /> Following
+        </Button>
+      ) : (
+        <Button onClick={onFollow}>Follow</Button>
       )}
-      <Row label="Estimated ROI" value="68%" />
-      <Row label="Profit" value={<span className="text-green-600">+${(order.profitAmount ?? 0).toFixed(2)}</span>} />
     </div>
   );
 }
 
-// ─── Main Page ───────────────────────────────────────────
-export default function TradePage() {
-  const [symbol, setSymbol] = useState("BTCUSDT");
-  const [tab, setTab] = useState<"orders" | "history" | "invited">("orders");
-  const [chartFullscreen, setChartFullscreen] = useState(false);
-  const queryClient = useQueryClient();
+// ─── Active order with a countdown ring ──────────────────
+function CountdownRing({ progress, label }: { progress: number; label: string }) {
+  const r = 22;
+  const c = 2 * Math.PI * r;
+  return (
+    <div className="relative w-[56px] h-[56px] shrink-0">
+      <svg width="56" height="56" viewBox="0 0 56 56" className="-rotate-90">
+        <circle cx="28" cy="28" r={r} fill="none" stroke="#E9ECF1" strokeWidth="4" />
+        <circle
+          cx="28"
+          cy="28"
+          r={r}
+          fill="none"
+          stroke="#1677FF"
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - progress)}
+          style={{ transition: "stroke-dashoffset 1s linear" }}
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center num text-[11px] font-semibold text-ink">{label}</span>
+    </div>
+  );
+}
 
-  const { data: wallet } = useQuery<WalletData>({
+function ActiveOrderCard({ order, now, livePrice }: { order: Order; now: number; livePrice?: number }) {
+  const start = new Date(order.openedAt).getTime();
+  const end = new Date(order.expiresAt).getTime();
+  const left = end - now;
+  const progress = Math.min(1, Math.max(0, (now - start) / Math.max(1, end - start)));
+
+  return (
+    <div className="bg-card rounded-card p-4 mb-3">
+      <div className="flex items-center gap-3 mb-3">
+        <CountdownRing progress={progress} label={left > 0 ? formatLeft(left) : "..."} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-[15px] font-semibold text-ink">{baseAsset(order.coin)}/USDT</span>
+            <DirectionBadge direction={order.direction} />
+          </div>
+          <p className="text-[12px] text-ink-2 mt-0.5">{left > 0 ? "Closes automatically" : "Completing..."}</p>
+        </div>
+      </div>
+      <div className="bg-white rounded-field px-3 py-1.5">
+        <InfoRow label="Margin" value={fmtUsd(order.marginAmount ?? 0)} />
+        <InfoRow label="Entry price" value={fmtPrice(order.entryPrice ?? 0)} />
+        <InfoRow label="Current price" value={livePrice ? fmtPrice(livePrice) : "—"} />
+        <InfoRow label="Estimated profit" value={`+${fmtUsd(order.profitAmount ?? 0)}`} valueClassName="text-success" />
+      </div>
+    </div>
+  );
+}
+
+// ─── Settled order (History) ─────────────────────────────
+function HistoryCard({ order }: { order: Order }) {
+  const profit = order.profitAmount ?? 0;
+  const rate = order.marginAmount ? (profit / order.marginAmount) * 100 : 0;
+  const completed = order.status === "completed";
+  const tone = profit >= 0 ? "text-success" : "text-danger";
+
+  return (
+    <div className="bg-card rounded-card p-4 mb-3">
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-2">
+          <DirectionBadge direction={order.direction} />
+          <span className="text-[15px] font-semibold text-ink">{baseAsset(order.coin)}/USDT</span>
+        </div>
+        {completed ? (
+          <StatusPill tone="success">Completed</StatusPill>
+        ) : (
+          <StatusPill tone="neutral">Cancelled</StatusPill>
+        )}
+      </div>
+      <InfoRow
+        label="Time period"
+        value={`${fmtDateTime(order.openedAt)} – ${order.closedAt ? fmtDateTime(order.closedAt).slice(-5) : "—"}`}
+      />
+      {completed && (
+        <>
+          <InfoRow label="Profit and loss" value={`${profit >= 0 ? "+" : ""}${fmtUsd(profit)}`} valueClassName={tone} bold />
+          <InfoRow label="Return rate" value={fmtPct(rate)} valueClassName={tone} />
+        </>
+      )}
+      <InfoRow label="Order amount" value={fmtUsd(order.marginAmount ?? 0)} />
+      <InfoRow label="Opening price" value={fmtPrice(order.entryPrice ?? 0)} />
+      {order.exitPrice !== undefined && order.exitPrice !== null && (
+        <InfoRow label="Settlement price" value={fmtPrice(order.exitPrice)} />
+      )}
+      <InfoRow label="Source" value="Copy" />
+    </div>
+  );
+}
+
+const RANGES = [
+  { value: "7", label: "Last 7 days" },
+  { value: "30", label: "Last 30 days" },
+  { value: "90", label: "Last 90 days" },
+  { value: "all", label: "All time" },
+];
+
+function HistoryList({ orders }: { orders: Order[] }) {
+  const [range, setRange] = useState("7");
+  const [visible, setVisible] = useState(PAGE_SIZE);
+  const sentinel = useRef<HTMLDivElement>(null);
+
+  const filtered = useMemo(() => {
+    if (range === "all") return orders;
+    // The range is picked by the user, so "now" is read when it changes, not on every render
+    // eslint-disable-next-line react-hooks/purity
+    const since = Date.now() - parseInt(range) * 86_400_000;
+    return orders.filter((o) => new Date(o.closedAt || o.openedAt).getTime() >= since);
+  }, [orders, range]);
+
+  // Infinite scroll: show the next page when the bottom marker comes into view
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) setVisible((v) => v + PAGE_SIZE);
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [filtered.length]);
+
+  return (
+    <>
+      <div className="mb-3">
+        <Select
+          value={range}
+          onChange={(v) => {
+            setRange(v);
+            setVisible(PAGE_SIZE);
+          }}
+          options={RANGES}
+          title="Date range"
+          leftIcon={<Icon name="clock" size={18} />}
+        />
+      </div>
+      {filtered.length === 0 ? (
+        <ListState isLoading={false} isEmpty empty={{ title: "No orders yet", description: "Settled orders in this period appear here." }}>
+          {null}
+        </ListState>
+      ) : (
+        <>
+          {filtered.slice(0, visible).map((o) => (
+            <HistoryCard key={o._id} order={o} />
+          ))}
+          {visible < filtered.length && <div ref={sentinel} className="h-8" aria-hidden />}
+        </>
+      )}
+    </>
+  );
+}
+
+// ─── Page ────────────────────────────────────────────────
+function TradePageContent() {
+  const searchParams = useSearchParams();
+  const initial = searchParams.get("symbol")?.toUpperCase();
+  const [symbol, setSymbol] = useState(initial && COINS.includes(initial) ? initial : "BTCUSDT");
+  const [tab, setTab] = useState<"copy" | "orders" | "history">("copy");
+  const [chartOpen, setChartOpen] = useState(false);
+  const [pairOpen, setPairOpen] = useState(false);
+  const [confirmSignal, setConfirmSignal] = useState<Signal | null>(null);
+  const queryClient = useQueryClient();
+  const now = useNow();
+
+  const { data: wallet } = useQuery<{ tradingBalance: number }>({
     queryKey: ["wallet"],
     queryFn: async () => (await apiClient.get("/wallet")).data,
   });
 
-  const { data: signals, isLoading: signalsLoading } = useQuery<Signal[]>({
+  const signalsQuery = useQuery<Signal[]>({
     queryKey: ["signals"],
     queryFn: async () => (await apiClient.get("/trade/signals")).data,
     refetchInterval: 10000,
   });
 
-  const { data: orders, isLoading: ordersLoading } = useQuery<Order[]>({
+  const ordersQuery = useQuery<Order[]>({
     queryKey: ["orders"],
     queryFn: async () => (await apiClient.get("/trade/orders")).data,
     refetchInterval: 5000,
@@ -657,113 +361,204 @@ export default function TradePage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["orders"] });
       queryClient.invalidateQueries({ queryKey: ["wallet"] });
+      setConfirmSignal(null);
+      toast.success("Signal followed");
       setTab("orders");
+    },
+    onError: (err) => {
+      setConfirmSignal(null);
+      toast.error(apiErrorMessage(err, "Something went wrong"));
     },
   });
 
-  const activeOrders = orders?.filter((o) => o.status === "active") || [];
-  const historicalOrders = orders?.filter((o) => o.status !== "active") || [];
+  const orders = ordersQuery.data || [];
+  const activeOrders = orders.filter((o) => o.status === "active");
+  const historicalOrders = orders.filter((o) => o.status !== "active");
+  const followedIds = new Set(orders.map((o) => o.signalId).filter(Boolean));
+
+  // The hook keys on the joined list, so a new array with the same coins does not reconnect
+  const liveSymbols = Array.from(new Set([symbol, ...activeOrders.map((o) => o.coin)])).sort();
+  const live = useLiveTickers(liveSymbols);
+
+  // Until the live stream connects (or if it is blocked), show the API price
+  const { data: prices } = useQuery<{ coin: string; price: number | null; change24h: number | null }[]>({
+    queryKey: ["prices"],
+    queryFn: async () => (await apiClient.get("/market/prices")).data,
+    refetchInterval: 15000,
+  });
+  const apiPrice = prices?.find((p) => p.coin === symbol);
+  const current =
+    live[symbol] ??
+    (apiPrice?.price ? { price: apiPrice.price, change24h: apiPrice.change24h ?? 0 } : undefined);
+
+  const tradingBalance = wallet?.tradingBalance || 0;
+  const estMargin = tradingBalance * MARGIN_PERCENT;
 
   return (
-    <div className="p-3">
-      <div className="flex items-center justify-between mb-3">
-        <select
-          value={symbol}
-          onChange={(e) => setSymbol(e.target.value)}
-          className="text-base font-semibold text-slate-900 bg-transparent focus:outline-none"
-        >
-          {COINS.map((c) => (
-            <option key={c} value={c}>
-              {c.replace("USDT", "")}/USDT
-            </option>
-          ))}
-        </select>
-      </div>
+    <div className="flex-1 flex flex-col bg-white">
+      <Header
+        left={
+          <button
+            type="button"
+            onClick={() => setPairOpen(true)}
+            className="flex items-center gap-1.5 h-10 text-[17px] font-semibold"
+            aria-label="Change trading pair"
+          >
+            {symbol}
+            <Icon name="chevron-down" size={18} />
+          </button>
+        }
+        right={<HeaderIconButton icon="chart" label="Open chart" onClick={() => setChartOpen(true)} />}
+      >
+        <div className="flex items-end justify-between mt-1">
+          <div>
+            <p className="num text-[28px] leading-8 font-bold">{current ? fmtPrice(current.price) : "—"}</p>
+            <p className="num text-[12px] text-white/80 mt-0.5">{current ? `≈ ${fmtUsd(current.price)}` : "Connecting..."}</p>
+          </div>
+          {current && (
+            <span
+              className={`num h-7 px-2.5 rounded-field text-[13px] font-semibold flex items-center ${
+                current.change24h >= 0 ? "bg-success" : "bg-danger"
+              }`}
+            >
+              {fmtPct(current.change24h)}
+            </span>
+          )}
+        </div>
+      </Header>
 
-      <ChartLauncher symbol={symbol} onOpen={() => setChartFullscreen(true)} />
-      {chartFullscreen && (
-        <FullscreenChart symbol={symbol} onClose={() => setChartFullscreen(false)} />
-      )}
-
-      <div className="grid grid-cols-2 gap-2 mb-3">
-        <TradePanel tradingBalance={wallet?.tradingBalance || 0} />
+      <Sheet>
         <OrderBook symbol={symbol} />
-      </div>
 
-      <div className="flex bg-slate-100 rounded-xl p-1 mb-4">
-        <button
-          onClick={() => setTab("orders")}
-          className={`flex-1 py-2 rounded-lg text-xs font-medium transition ${tab === "orders" ? "bg-white shadow-sm text-blue-600" : "text-slate-500"}`}
-        >
-          Orders
-        </button>
-        <button
-          onClick={() => setTab("history")}
-          className={`flex-1 py-2 rounded-lg text-xs font-medium transition ${tab === "history" ? "bg-white shadow-sm text-blue-600" : "text-slate-500"}`}
-        >
-          Historical Orders
-        </button>
-        <button
-          onClick={() => setTab("invited")}
-          className={`flex-1 py-2 rounded-lg text-xs font-medium transition ${tab === "invited" ? "bg-white shadow-sm text-blue-600" : "text-slate-500"}`}
-        >
-          Invited Me
-        </button>
-      </div>
-
-      {followMutation.isError && (
-        <div className="bg-red-50 text-red-600 text-sm rounded-lg px-3 py-2.5 mb-3">
-          {apiErrorMessage(followMutation.error, "Something went wrong")}
+        <div className="flex items-center justify-between text-[12px] mt-3 mb-5 px-1">
+          <span className="text-ink-2">Trading wallet</span>
+          <span className="num font-semibold text-ink">{fmtUsd(tradingBalance)} USDT</span>
         </div>
-      )}
 
-      {tab === "orders" && (
-        <div>
-          {ordersLoading && <p className="text-slate-400 text-sm">Loading...</p>}
-          {!ordersLoading && activeOrders.length === 0 && (
-            <div className="text-center py-16">
-              <p className="text-slate-400 text-sm">No active orders</p>
-            </div>
-          )}
-          {activeOrders.map((order) => (
-            <OrderCard key={order._id} order={order} />
+        <Tabs
+          tabs={[
+            { key: "copy", label: "Copy trading" },
+            { key: "orders", label: "Orders", count: activeOrders.length },
+            { key: "history", label: "History" },
+          ]}
+          active={tab}
+          onChange={(k) => setTab(k as typeof tab)}
+          className="mb-4"
+        />
+
+        {tab === "copy" && (
+          <ListState
+            isLoading={signalsQuery.isLoading}
+            isError={signalsQuery.isError && !signalsQuery.data}
+            onRetry={() => signalsQuery.refetch()}
+            isEmpty={(signalsQuery.data || []).length === 0}
+            empty={{ title: "No active signals right now", description: "Check back soon for new signals." }}
+          >
+            {signalsQuery.data?.map((s) => (
+              <SignalCard
+                key={s._id}
+                signal={s}
+                now={now}
+                following={followedIds.has(s._id)}
+                onFollow={() => setConfirmSignal(s)}
+              />
+            ))}
+          </ListState>
+        )}
+
+        {tab === "orders" && (
+          <ListState
+            isLoading={ordersQuery.isLoading}
+            isError={ordersQuery.isError && !ordersQuery.data}
+            onRetry={() => ordersQuery.refetch()}
+            isEmpty={activeOrders.length === 0}
+            empty={{ title: "No active orders", description: "Follow a signal to open an order." }}
+          >
+            {activeOrders.map((o) => (
+              <ActiveOrderCard key={o._id} order={o} now={now} livePrice={live[o.coin]?.price} />
+            ))}
+          </ListState>
+        )}
+
+        {tab === "history" && (
+          <ListState
+            isLoading={ordersQuery.isLoading}
+            isError={ordersQuery.isError && !ordersQuery.data}
+            onRetry={() => ordersQuery.refetch()}
+            isEmpty={false}
+            empty={{ title: "No orders yet" }}
+          >
+            <HistoryList orders={historicalOrders} />
+          </ListState>
+        )}
+      </Sheet>
+
+      {/* Pair picker */}
+      <BottomSheet open={pairOpen} onClose={() => setPairOpen(false)} title="Select pair">
+        <ul className="-mx-1">
+          {COINS.map((c) => (
+            <li key={c}>
+              <button
+                type="button"
+                onClick={() => {
+                  setSymbol(c);
+                  setPairOpen(false);
+                }}
+                className={`w-full flex items-center gap-3 px-3 py-3 rounded-card ${c === symbol ? "bg-primary-tint" : "active:bg-card"}`}
+              >
+                <CoinIcon symbol={c} size={28} />
+                <span className={`flex-1 text-left text-[15px] ${c === symbol ? "text-primary font-semibold" : "text-ink"}`}>
+                  {baseAsset(c)}/USDT
+                </span>
+                {c === symbol && <Icon name="check" size={20} className="text-primary" />}
+              </button>
+            </li>
           ))}
-        </div>
-      )}
+        </ul>
+      </BottomSheet>
 
-      {tab === "history" && (
-        <div>
-          {ordersLoading && <p className="text-slate-400 text-sm">Loading...</p>}
-          {!ordersLoading && historicalOrders.length === 0 && (
-            <div className="text-center py-16">
-              <p className="text-slate-400 text-sm">No completed orders yet</p>
+      {/* Follow confirmation */}
+      <BottomSheet open={!!confirmSignal} onClose={() => setConfirmSignal(null)} title="Follow signal">
+        {confirmSignal && (
+          <>
+            <div className="flex items-center gap-3 mb-4">
+              <CoinIcon symbol={confirmSignal.coin} size={36} />
+              <div className="flex-1">
+                <p className="text-[15px] font-semibold text-ink">{confirmSignal.title}</p>
+                <p className="text-[12px] text-ink-2">{baseAsset(confirmSignal.coin)}/USDT</p>
+              </div>
+              <DirectionBadge direction={confirmSignal.direction} />
             </div>
-          )}
-          {historicalOrders.map((order) => (
-            <OrderCard key={order._id} order={order} />
-          ))}
-        </div>
-      )}
+            <div className="bg-card rounded-card px-4 py-2 mb-4">
+              <InfoRow label="Duration" value={`${confirmSignal.durationMinutes} min`} />
+              <InfoRow label="Margin (1% of trading wallet)" value={`≈ ${fmtUsd(estMargin)}`} />
+              <InfoRow label="Estimated ROI" value={`${ESTIMATED_ROI * 100}%`} />
+              <InfoRow
+                label="Estimated profit"
+                value={`≈ +${fmtUsd(estMargin * ESTIMATED_ROI)}`}
+                valueClassName="text-success"
+                bold
+              />
+            </div>
+            <p className="text-[12px] text-ink-2 mb-4">
+              You can follow each signal once. The order closes automatically when the duration ends.
+            </p>
+            <Button loading={followMutation.isPending} onClick={() => followMutation.mutate(confirmSignal._id)}>
+              Confirm
+            </Button>
+          </>
+        )}
+      </BottomSheet>
 
-      {tab === "invited" && (
-        <div>
-          {signalsLoading && <p className="text-slate-400 text-sm">Loading...</p>}
-          {!signalsLoading && signals?.length === 0 && (
-            <div className="text-center py-16">
-              <p className="text-slate-400 text-sm">No active signals right now</p>
-              <p className="text-slate-300 text-xs mt-1">Check back soon for new signals</p>
-            </div>
-          )}
-          {signals?.map((signal) => (
-            <SignalCard
-              key={signal._id}
-              signal={signal}
-              onFollow={() => followMutation.mutate(signal._id)}
-              isPending={followMutation.isPending}
-            />
-          ))}
-        </div>
-      )}
+      {chartOpen && <FullscreenChart symbol={symbol} onClose={() => setChartOpen(false)} />}
     </div>
+  );
+}
+
+export default function TradePage() {
+  return (
+    <Suspense fallback={null}>
+      <TradePageContent />
+    </Suspense>
   );
 }

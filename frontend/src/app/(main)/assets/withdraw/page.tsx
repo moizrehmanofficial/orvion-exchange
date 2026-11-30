@@ -4,25 +4,50 @@ import { useState, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
-import { BackIcon, HistoryIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
 import { apiErrorMessage } from "@/lib/apiError";
+import { fmtAmount, fmtDateTime, truncateMiddle } from "@/lib/format";
+import {
+  Page,
+  HeaderIconButton,
+  Field,
+  AmountInput,
+  PasswordInput,
+  CodeInput,
+  Select,
+  Button,
+  Icon,
+  Notes,
+  InfoRow,
+  CoinIcon,
+  ListSkeleton,
+  EmptyState,
+  toast,
+} from "@/components/ui";
+
+// Same rules as the backend
+const MIN_WITHDRAWAL = 10;
+const FEE_PERCENT = 0.05;
+const NETWORKS = ["TRC20", "BEP20", "ERC20"];
 
 interface WithdrawalAddress {
   _id: string;
   network: string;
   address: string;
   label: string;
+  usableAfter?: string;
 }
+
+type Errors = Partial<Record<"amount" | "address" | "password" | "code", string>>;
 
 export default function WithdrawPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState("");
+  const [network, setNetwork] = useState("");
   const [addressId, setAddressId] = useState("");
   const [fundingPassword, setFundingPassword] = useState("");
-  const [showFundingPassword, setShowFundingPassword] = useState(false);
   const [twoFACode, setTwoFACode] = useState("");
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<Errors>({});
 
   // Users with 2FA turned on must confirm each withdrawal with their authenticator code
   const { data: me } = useQuery<{ isTwoFAEnabled: boolean }>({
@@ -31,10 +56,18 @@ export default function WithdrawPage() {
   });
   const needs2FA = !!me?.isTwoFAEnabled;
 
+  const { data: wallet } = useQuery<{ fundingBalance: number }>({
+    queryKey: ["wallet"],
+    queryFn: async () => (await apiClient.get("/wallet")).data,
+  });
+
   const { data: addresses, isLoading } = useQuery<WithdrawalAddress[]>({
     queryKey: ["withdrawalAddresses"],
     queryFn: async () => (await apiClient.get("/security/withdrawal-address")).data,
   });
+
+  // Start on the network of the first saved address
+  if (!network && addresses && addresses.length > 0) setNetwork(addresses[0].network);
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -46,124 +79,199 @@ export default function WithdrawPage() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["wallet"] });
+      queryClient.invalidateQueries({ queryKey: ["myWithdrawals"] });
+      toast.success("Withdrawal submitted. Pending review.");
       router.push("/assets/withdrawals");
     },
-    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
+    onError: (err) => {
+      const message = apiErrorMessage(err, "Something went wrong");
+      if (/funding password/i.test(message)) setErrors({ password: message });
+      else if (/2fa/i.test(message)) setErrors({ code: message });
+      toast.error(message);
+    },
   });
+
+  const available = wallet?.fundingBalance || 0;
+  const num = parseFloat(amount) || 0;
+  const fee = Math.round(num * FEE_PERCENT * 100) / 100;
+  const receive = Math.max(0, num - fee);
+  const networkAddresses = (addresses || []).filter((a) => a.network === network);
+
+  const validate = (): Errors => {
+    const e: Errors = {};
+    if (!amount) e.amount = "Required";
+    else if (num < MIN_WITHDRAWAL) e.amount = "Below minimum withdrawal";
+    else if (num > available) e.amount = "Insufficient balance";
+    if (!addressId) e.address = "Required";
+    if (!fundingPassword) e.password = "Required";
+    if (needs2FA && twoFACode.length !== 6) e.code = "Enter the 6-digit code";
+    return e;
+  };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    setError("");
-    if (!addressId) {
-      setError("Please select a withdrawal address");
-      return;
-    }
-    mutation.mutate();
+    const found = validate();
+    setErrors(found);
+    if (Object.keys(found).length === 0) mutation.mutate();
   };
 
+  const clear = (key: keyof Errors) => errors[key] && setErrors({ ...errors, [key]: undefined });
+
+  const addAddress = (
+    <button
+      type="button"
+      onClick={() => router.push("/profile/security/addresses")}
+      className="text-[12px] font-semibold text-primary flex items-center gap-0.5"
+    >
+      <Icon name="plus" size={14} strokeWidth={2.4} /> Add address
+    </button>
+  );
+
   return (
-    <div className="p-4">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <button onClick={() => router.back()} className="text-slate-600">
-            <BackIcon />
-          </button>
-          <h1 className="text-lg font-semibold">Withdraw</h1>
-        </div>
-        <button
-          onClick={() => router.push("/assets/withdrawals")}
-          className="flex items-center gap-1.5 bg-slate-100 text-slate-600 text-xs font-medium px-3 py-1.5 rounded-full"
-        >
-          <HistoryIcon /> History
-        </button>
-      </div>
-
+    <Page
+      title="Withdraw"
+      backHref="/assets"
+      right={<HeaderIconButton icon="records" label="Withdrawal records" onClick={() => router.push("/assets/withdrawals")} />}
+    >
       {isLoading ? (
-        <p className="text-slate-400 text-sm">Loading...</p>
+        <ListSkeleton rows={4} height="h-12" />
       ) : !addresses || addresses.length === 0 ? (
-        <p className="text-slate-500 text-sm">
-          You need to bind a withdrawal address before you can withdraw. Go to Profile → Security
-          to add one.
-        </p>
+        <EmptyState
+          title="No withdrawal address yet"
+          description="Add and confirm an address before you can withdraw."
+          action={
+            <Button block={false} onClick={() => router.push("/profile/security/addresses")}>
+              <Icon name="plus" size={18} /> Add address
+            </Button>
+          }
+        />
       ) : (
-        <form onSubmit={handleSubmit}>
-          {error && (
-            <div className="bg-red-50 text-red-600 text-sm rounded-lg px-3 py-2.5 mb-4">{error}</div>
-          )}
-
-          <label className="text-xs font-medium text-slate-500 mb-1.5 block">Amount (USD)</label>
-          <input
-            type="number"
-            min="10"
-            step="0.01"
-            placeholder="Minimum $10"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className="w-full border border-slate-200 rounded-xl px-3.5 py-3 mb-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100"
-            required
-          />
-
-          <label className="text-xs font-medium text-slate-500 mb-1.5 block">Withdrawal Address</label>
-          <select
-            value={addressId}
-            onChange={(e) => setAddressId(e.target.value)}
-            className="w-full border border-slate-200 rounded-xl px-3.5 py-3 mb-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100"
-            required
-          >
-            <option value="">Select an address</option>
-            {addresses.map((addr) => (
-              <option key={addr._id} value={addr._id}>
-                {addr.label} ({addr.network}) — {addr.address.slice(0, 8)}...
-              </option>
-            ))}
-          </select>
-
-          <label className="text-xs font-medium text-slate-500 mb-1.5 block">Funding Password</label>
-          <div className={`relative ${needs2FA ? "mb-4" : "mb-6"}`}>
-            <input
-              type={showFundingPassword ? "text" : "password"}
-              placeholder="••••••"
-              value={fundingPassword}
-              onChange={(e) => setFundingPassword(e.target.value)}
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100"
-              required
+        <form onSubmit={handleSubmit} noValidate>
+          <Field label="Coin">
+            <Select
+              value="USDT"
+              onChange={() => {}}
+              options={[{ value: "USDT", label: "USDT", icon: <CoinIcon symbol="USDT" size={24} /> }]}
             />
-            <button
-              type="button"
-              onClick={() => setShowFundingPassword(!showFundingPassword)}
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-            >
-              {showFundingPassword ? <EyeOffIcon /> : <EyeIcon />}
-            </button>
-          </div>
+          </Field>
+
+          <Field label="Network">
+            <Select
+              value={network}
+              onChange={(v) => {
+                setNetwork(v);
+                setAddressId("");
+              }}
+              title="Select network"
+              options={NETWORKS.map((n) => {
+                const count = (addresses || []).filter((a) => a.network === n).length;
+                return { value: n, label: n, sub: count ? `${count} saved address${count > 1 ? "es" : ""}` : "No saved address" };
+              })}
+            />
+          </Field>
+
+          <Field label="Withdrawal address" right={addAddress} error={errors.address}>
+            {networkAddresses.length === 0 ? (
+              <div className="h-12 rounded-field bg-card px-3.5 flex items-center text-[13px] text-ink-2">
+                No saved address on {network}
+              </div>
+            ) : (
+              <Select
+                value={addressId}
+                onChange={(v) => {
+                  setAddressId(v);
+                  clear("address");
+                }}
+                placeholder="Select an address"
+                title="Withdrawal address"
+                error={!!errors.address}
+                options={networkAddresses.map((a) => {
+                  const locked = a.usableAfter && new Date(a.usableAfter) > new Date();
+                  return {
+                    value: a._id,
+                    label: a.label,
+                    sub: locked
+                      ? `${truncateMiddle(a.address, 8, 6)} · usable after ${fmtDateTime(a.usableAfter!)}`
+                      : truncateMiddle(a.address, 10, 8),
+                  };
+                })}
+                footer={<div className="pt-3 flex justify-center">{addAddress}</div>}
+              />
+            )}
+          </Field>
+
+          <Field
+            label="Amount"
+            right={
+              <>
+                Available: <span className="text-ink font-medium">{fmtAmount(available)} USDT</span>
+              </>
+            }
+            error={errors.amount}
+          >
+            <AmountInput
+              value={amount}
+              onChange={(v) => {
+                setAmount(v);
+                clear("amount");
+              }}
+              onMax={() => {
+                setAmount((Math.floor(available * 100) / 100).toFixed(2));
+                clear("amount");
+              }}
+              placeholder={`Min ${MIN_WITHDRAWAL}`}
+              error={!!errors.amount}
+            />
+          </Field>
+
+          <Field label="Funding password" error={errors.password}>
+            <PasswordInput
+              value={fundingPassword}
+              onChange={(e) => {
+                setFundingPassword(e.target.value);
+                clear("password");
+              }}
+              placeholder="Enter funding password"
+              autoComplete="off"
+              error={!!errors.password}
+            />
+          </Field>
 
           {needs2FA && (
-            <>
-              <label className="text-xs font-medium text-slate-500 mb-1.5 block">2FA Code</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                placeholder="6-digit code from your authenticator app"
+            <Field label="2FA code" error={errors.code}>
+              <CodeInput
                 value={twoFACode}
-                onChange={(e) => setTwoFACode(e.target.value.replace(/\D/g, ""))}
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 mb-6 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-blue-100"
-                required
+                onChange={(v) => {
+                  setTwoFACode(v);
+                  clear("code");
+                }}
+                error={!!errors.code}
               />
-            </>
+            </Field>
           )}
 
-          <button
-            type="submit"
-            disabled={mutation.isPending}
-            className="w-full bg-blue-600 hover:bg-blue-700 transition text-white font-medium py-3.5 rounded-xl disabled:opacity-50"
-          >
-            {mutation.isPending ? "Submitting..." : "Submit Withdrawal"}
-          </button>
+          <div className="bg-card rounded-card px-4 py-2 mb-5">
+            <InfoRow label="Fee (5%)" value={`${fmtAmount(fee)} USDT`} />
+            <InfoRow label="You will receive" value={`${fmtAmount(receive)} USDT`} valueClassName="text-primary" bold />
+          </div>
+
+          <Button type="submit" loading={mutation.isPending}>
+            {mutation.isPending ? "Submitting..." : "Withdraw"}
+          </Button>
+
+          <div className="mt-5">
+            <Notes
+              items={[
+                "Each withdrawal is reviewed by our team before it is sent. The amount leaves your available balance right away and is returned if the request is rejected.",
+                `Minimum withdrawal is ${MIN_WITHDRAWAL} USDT.`,
+                "The fee is 5% of the withdrawal amount.",
+                "You need approved Basic and Advance verification and a funding password.",
+                "A newly added address can be used after 24 hours. Withdrawals also pause for 24 hours after a password reset or a funding password change.",
+              ]}
+            />
+          </div>
         </form>
       )}
-    </div>
+    </Page>
   );
 }

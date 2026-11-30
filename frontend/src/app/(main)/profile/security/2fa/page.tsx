@@ -1,27 +1,24 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { apiClient } from "@/lib/apiClient";
-import { BackIcon, ShieldIcon } from "@/components/icons";
 import { apiErrorMessage } from "@/lib/apiError";
+import { Page, Field, CodeInput, Button, Icon, StatusPill, Skeleton, toast } from "@/components/ui";
 
 interface Me {
   isTwoFAEnabled: boolean;
 }
 
 export default function TwoFAPage() {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const [step, setStep] = useState<"start" | "scan">("start");
   const [otpauthUrl, setOtpauthUrl] = useState("");
   const [secret, setSecret] = useState("");
   const [code, setCode] = useState("");
-  const [error, setError] = useState("");
 
-  const { data: me } = useQuery<Me>({
+  const { data: me, isLoading } = useQuery<Me>({
     queryKey: ["me"],
     queryFn: async () => (await apiClient.get("/auth/me")).data,
   });
@@ -33,13 +30,17 @@ export default function TwoFAPage() {
       setSecret(res.data.secret);
       setStep("scan");
     },
-    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
+    onError: (err) => toast.error(apiErrorMessage(err, "Something went wrong")),
   });
 
   const enable = useMutation({
     mutationFn: () => apiClient.post("/security/2fa/enable", { code }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["me"] }),
-    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["me"] });
+      setCode("");
+      toast.success("Google Authenticator bound");
+    },
+    onError: (err) => toast.error(apiErrorMessage(err, "Something went wrong")),
   });
 
   const disable = useMutation({
@@ -47,94 +48,86 @@ export default function TwoFAPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["me"] });
       setCode("");
+      setStep("start");
+      toast.success("Google Authenticator unbound");
     },
-    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
+    onError: (err) => toast.error(apiErrorMessage(err, "Something went wrong")),
   });
 
+  const copySecret = async () => {
+    try {
+      await navigator.clipboard.writeText(secret);
+      toast.success("Secret key copied");
+    } catch {
+      toast.error("Could not copy the key");
+    }
+  };
+
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-3 mb-6">
-        <button onClick={() => router.back()} className="text-slate-600">
-          <BackIcon />
-        </button>
-        <div className="flex items-center gap-2">
-          <ShieldIcon />
-          <h1 className="text-lg font-semibold">Two-Factor Authentication</h1>
-          {me?.isTwoFAEnabled && (
-            <span className="text-xs bg-green-50 text-green-600 px-2 py-0.5 rounded-full">Enabled</span>
-          )}
-        </div>
-      </div>
-
-      {error && <div className="bg-red-50 text-red-600 text-sm rounded-lg px-3 py-2 mb-4">{error}</div>}
-
-      {me?.isTwoFAEnabled ? (
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-          <label className="text-xs font-medium text-slate-500 mb-1.5 block">
-            Enter your current 2FA code to disable
-          </label>
-          <input
-            type="text"
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            placeholder="000000"
-            className="w-full border border-slate-200 rounded-xl px-3 py-2.5 mb-4 text-center text-lg tracking-widest"
-            maxLength={6}
-          />
-          <button
-            onClick={() => disable.mutate()}
-            disabled={disable.isPending || code.length !== 6}
-            className="w-full bg-red-50 text-red-600 text-sm font-medium py-2.5 rounded-xl disabled:opacity-50"
-          >
-            {disable.isPending ? "Disabling..." : "Disable 2FA"}
-          </button>
-        </div>
+    <Page title="Google Authenticator" backHref="/profile/security">
+      {isLoading ? (
+        <Skeleton className="h-40 rounded-card" />
+      ) : me?.isTwoFAEnabled ? (
+        <>
+          <div className="flex flex-col items-center text-center pt-2 pb-6">
+            <div className="w-16 h-16 rounded-full bg-success-tint text-success flex items-center justify-center mb-3">
+              <Icon name="shield" size={30} />
+            </div>
+            <StatusPill tone="success">Bound</StatusPill>
+            <p className="text-[13px] text-ink-2 mt-3 max-w-[300px]">
+              Your account asks for an authenticator code at login and for every withdrawal.
+            </p>
+          </div>
+          <Field label="Enter your current code to unbind" className="mb-5">
+            <CodeInput value={code} onChange={setCode} />
+          </Field>
+          <Button variant="danger-soft" onClick={() => disable.mutate()} loading={disable.isPending} disabled={code.length !== 6}>
+            Unbind authenticator
+          </Button>
+        </>
+      ) : step === "start" ? (
+        <>
+          <div className="flex flex-col items-center text-center pt-2 pb-6">
+            <div className="w-16 h-16 rounded-full bg-primary-tint text-primary flex items-center justify-center mb-3">
+              <Icon name="authenticator" size={30} />
+            </div>
+            <StatusPill tone="neutral">Not bound</StatusPill>
+            <p className="text-[13px] text-ink-2 mt-3 max-w-[300px]">
+              Use an authenticator app such as Google Authenticator or Authy to add a second step at login and on withdrawals.
+            </p>
+          </div>
+          <Button onClick={() => setup.mutate()} loading={setup.isPending}>
+            Start setup
+          </Button>
+        </>
       ) : (
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-          {step === "start" ? (
-            <>
-              <p className="text-sm text-slate-500 mb-4">
-                You&apos;ll need an authenticator app (Google Authenticator, Authy, etc.) to scan a QR code.
-              </p>
-              <button
-                onClick={() => setup.mutate()}
-                disabled={setup.isPending}
-                className="w-full bg-blue-600 text-white text-sm font-medium py-2.5 rounded-xl disabled:opacity-50"
-              >
-                {setup.isPending ? "Starting..." : "Start Setup"}
-              </button>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-slate-500 mb-3">Scan this QR code with your authenticator app:</p>
-              <div className="flex justify-center p-4 bg-slate-50 rounded-xl mb-3">
-                <QRCodeSVG value={otpauthUrl} size={180} />
-              </div>
-              <p className="text-xs text-slate-400 mb-1">Can&apos;t scan? Enter this code manually:</p>
-              <p className="text-xs font-mono bg-slate-50 rounded-lg px-3 py-2 mb-4 break-all">{secret}</p>
-
-              <label className="text-xs font-medium text-slate-500 mb-1.5 block">
-                Enter the 6-digit code to confirm
-              </label>
-              <input
-                type="text"
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                placeholder="000000"
-                className="w-full border border-slate-200 rounded-xl px-3 py-2.5 mb-4 text-center text-lg tracking-widest"
-                maxLength={6}
-              />
-              <button
-                onClick={() => enable.mutate()}
-                disabled={enable.isPending || code.length !== 6}
-                className="w-full bg-blue-600 text-white text-sm font-medium py-2.5 rounded-xl disabled:opacity-50"
-              >
-                {enable.isPending ? "Verifying..." : "Enable 2FA"}
-              </button>
-            </>
-          )}
-        </div>
+        <>
+          <p className="text-[13px] text-ink-2 mb-3">1. Scan this QR code with your authenticator app.</p>
+          <div className="flex justify-center mb-4">
+            <div className="p-3 bg-white rounded-card border border-line">
+              <QRCodeSVG value={otpauthUrl} size={180} />
+            </div>
+          </div>
+          <p className="text-[13px] text-ink-2 mb-1.5">Or enter this secret key manually:</p>
+          <div className="flex items-center gap-2 bg-card rounded-field px-3 py-2.5 mb-5">
+            <p className="flex-1 font-mono text-[13px] text-ink break-all">{secret}</p>
+            <button
+              type="button"
+              onClick={copySecret}
+              aria-label="Copy secret key"
+              className="w-9 h-9 shrink-0 rounded-field bg-white text-primary flex items-center justify-center"
+            >
+              <Icon name="copy" size={18} />
+            </button>
+          </div>
+          <Field label="2. Enter the 6-digit code from the app" className="mb-5">
+            <CodeInput value={code} onChange={setCode} />
+          </Field>
+          <Button onClick={() => enable.mutate()} loading={enable.isPending} disabled={code.length !== 6}>
+            Bind
+          </Button>
+        </>
       )}
-    </div>
+    </Page>
   );
 }

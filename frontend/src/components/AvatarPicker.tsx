@@ -124,7 +124,7 @@ export default function AvatarPicker({ currentKey, fallbackLetter, onClose }: Av
 
   return (
     <div className="fixed inset-0 bg-black/40 z-50 flex justify-center items-end" onClick={onClose}>
-      <div className="w-full max-w-[430px] bg-white rounded-t-3xl p-5 pb-8" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-[480px] bg-white rounded-t-sheet p-5 pb-8 animate-sheet-up" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-semibold text-slate-900">Choose your avatar</h2>
           <button onClick={onClose} className="text-slate-400" aria-label="Close">

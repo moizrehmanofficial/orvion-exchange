@@ -3,13 +3,16 @@
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
-import { ArrowUpIcon, ArrowDownIcon, TransferIcon, BellIcon, UsersIcon, TrendUpIcon, TrendDownIcon } from "@/components/icons";
 import BannerCarousel from "@/components/BannerCarousel";
 import Sparkline from "@/components/Sparkline";
 import Avatar from "@/components/Avatar";
+import { useLiveTickers } from "@/hooks/useLiveTickers";
+import { fmtUsd, fmtPrice, fmtPct, baseAsset } from "@/lib/format";
+import { Header, HeaderIconButton, Sheet, Icon, Skeleton, SectionTitle, CoinIcon, ErrorState } from "@/components/ui";
 
 interface Me {
   fullName: string;
+  username?: string;
   avatarKey?: string;
 }
 
@@ -31,6 +34,51 @@ interface ReferralInfo {
   totalTeamSize: number;
 }
 
+interface NotificationItem {
+  _id: string;
+  title: string;
+  message: string;
+  type: string;
+}
+
+const SYMBOLS = ["BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "ADAUSDT"];
+
+function QuickAction({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex-1 flex flex-col items-center gap-1.5 py-1 active:opacity-80">
+      <span className="w-10 h-10 rounded-full bg-white/20 border border-white/25 flex items-center justify-center">
+        <Icon name={icon} size={20} />
+      </span>
+      <span className="text-[12px] font-medium">{label}</span>
+    </button>
+  );
+}
+
+/** Speaker icon + one line of scrolling text built from the latest broadcasts */
+function AnnouncementBar({ items, onOpen }: { items: NotificationItem[]; onOpen: () => void }) {
+  if (items.length === 0) return null;
+  const text = items.map((n) => `${n.title}: ${n.message}`).join("     •     ");
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="w-full flex items-center gap-2.5 bg-card rounded-card h-10 px-3 mb-5 overflow-hidden"
+      aria-label="Open announcements"
+    >
+      <Icon name="speaker" size={18} className="text-primary" />
+      <span className="flex-1 overflow-hidden whitespace-nowrap text-[13px] text-ink">
+        <span className="marquee-track">
+          <span className="pr-16">{text}</span>
+          <span className="pr-16" aria-hidden>
+            {text}
+          </span>
+        </span>
+      </span>
+      <Icon name="chevron-right" size={16} className="text-ink-3" />
+    </button>
+  );
+}
+
 export default function HomePage() {
   const router = useRouter();
 
@@ -39,12 +87,17 @@ export default function HomePage() {
     queryFn: async () => (await apiClient.get("/auth/me")).data,
   });
 
-  const { data: wallet, isLoading } = useQuery<WalletData>({
+  const { data: wallet, isLoading: walletLoading } = useQuery<WalletData>({
     queryKey: ["wallet"],
     queryFn: async () => (await apiClient.get("/wallet")).data,
   });
 
-  const { data: prices } = useQuery<CoinPrice[]>({
+  const {
+    data: prices,
+    isLoading: pricesLoading,
+    isError: pricesError,
+    refetch: refetchPrices,
+  } = useQuery<CoinPrice[]>({
     queryKey: ["prices"],
     queryFn: async () => (await apiClient.get("/market/prices")).data,
     refetchInterval: 15000,
@@ -55,148 +108,154 @@ export default function HomePage() {
     queryFn: async () => (await apiClient.get("/referral/me")).data,
   });
 
-    const { data: unread } = useQuery<{ count: number }>({
+  const { data: unread } = useQuery<{ count: number }>({
     queryKey: ["unreadCount"],
     queryFn: async () => (await apiClient.get("/notification/unread-count")).data,
     refetchInterval: 15000,
   });
 
+  const { data: notifications } = useQuery<NotificationItem[]>({
+    queryKey: ["notifications"],
+    queryFn: async () => (await apiClient.get("/notification")).data,
+  });
+
+  const live = useLiveTickers(SYMBOLS);
+  const announcements = (notifications || []).filter((n) => n.type === "broadcast").slice(0, 3);
   const total = (wallet?.fundingBalance || 0) + (wallet?.tradingBalance || 0);
 
   return (
-    <div className="p-4">
-      <div className="flex justify-between items-center mb-5">
-        <button
-          type="button"
-          onClick={() => router.push("/profile")}
-          className="flex items-center gap-3 text-left"
-          aria-label="Open profile"
-        >
-          <Avatar avatarKey={me?.avatarKey} size={44} fallbackLetter={me?.fullName?.[0] || "U"} />
-          <div>
-            <p className="text-slate-400 text-sm">Welcome back</p>
-            <p className="font-semibold text-slate-900">{me?.fullName || "..."}</p>
-          </div>
-        </button>
-        <button
-          onClick={() => router.push("/notifications")}
-          className="relative text-slate-500 bg-white p-2.5 rounded-full shadow-sm"
-        >
-          <BellIcon />
-          {(unread?.count || 0) > 0 && (
-            <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white" />
-          )}
-        </button>
-      </div>
-
-      <div className="bg-gradient-to-br from-blue-600 to-blue-500 text-white rounded-2xl p-5 mb-5">
-        <p className="text-sm opacity-80">Total Balance</p>
-        <p className="text-3xl font-bold mt-1">{isLoading ? "..." : `$${total.toFixed(2)}`}</p>
-
-        <div className="flex gap-2 mt-5">
+    <div className="flex-1 flex flex-col bg-white">
+      <Header
+        left={
           <button
-            onClick={() => router.push("/assets/deposit")}
-            className="flex-1 flex items-center justify-center gap-1.5 bg-white/15 backdrop-blur rounded-xl py-2.5 text-sm font-medium"
+            type="button"
+            onClick={() => router.push("/profile")}
+            className="flex items-center gap-2.5 min-w-0 max-w-[220px] text-left"
+            aria-label="Open profile"
           >
-            <ArrowDownIcon /> Deposit
+            <span className="rounded-full p-[2px] bg-white/40">
+              <Avatar avatarKey={me?.avatarKey} size={34} fallbackLetter={me?.fullName?.[0] || "U"} />
+            </span>
+            <span className="text-[15px] font-semibold truncate">{me ? me.username || me.fullName : ""}</span>
           </button>
-          <button
-            onClick={() => router.push("/assets/withdraw")}
-            className="flex-1 flex items-center justify-center gap-1.5 bg-white/15 backdrop-blur rounded-xl py-2.5 text-sm font-medium"
-          >
-            <ArrowUpIcon /> Withdraw
-          </button>
-          <button
-            onClick={() => router.push("/assets/transfer")}
-            className="flex-1 flex items-center justify-center gap-1.5 bg-white/15 backdrop-blur rounded-xl py-2.5 text-sm font-medium"
-          >
-            <TransferIcon /> Transfer
-          </button>
-        </div>
-      </div>
-
-      <BannerCarousel />
-
-      {referral && (
-        <button
-          onClick={() => router.push("/profile/referrals")}
-          className="w-full bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-5 text-left"
-        >
-          <div className="flex justify-between items-center mb-2">
-            <div className="flex items-center gap-2">
-              <div className="text-blue-600">
-                <UsersIcon />
-              </div>
-              <span className="font-semibold text-slate-800 text-sm">{referral.levelLabel}</span>
-            </div>
-            <span className="text-xs text-slate-400">{referral.totalTeamSize} team members</span>
-          </div>
-          {referral.nextLevelLabel ? (
-            <p className="text-xs text-slate-400">
-              {referral.referralsToNextLevel} more qualifying referral{referral.referralsToNextLevel === 1 ? "" : "s"} to reach{" "}
-              <span className="text-blue-600 font-medium">{referral.nextLevelLabel}</span>
-            </p>
+        }
+        right={
+          <HeaderIconButton
+            icon="bell"
+            label="Notifications"
+            dot={(unread?.count || 0) > 0}
+            onClick={() => router.push("/notifications")}
+          />
+        }
+      >
+        <div className="mt-2 rounded-card bg-white/15 border border-white/30 backdrop-blur-md p-4">
+          <p className="text-[13px] text-white/80">Total balance (USDT)</p>
+          {walletLoading ? (
+            <Skeleton className="h-9 w-40 mt-1 bg-white/25" />
           ) : (
-            <p className="text-xs text-slate-400">You&apos;ve reached the highest level</p>
+            <p className="num text-[30px] leading-9 font-bold mt-0.5">{fmtUsd(total)}</p>
           )}
-        </button>
-      )}
+          <div className="flex mt-4 -mx-1">
+            <QuickAction icon="deposit" label="Deposit" onClick={() => router.push("/assets/deposit")} />
+            <QuickAction icon="withdraw" label="Withdraw" onClick={() => router.push("/assets/withdraw")} />
+            <QuickAction icon="transfer" label="Transfer" onClick={() => router.push("/assets/transfer")} />
+          </div>
+        </div>
+      </Header>
 
-      <div className="flex justify-between items-center mb-2">
-        <h2 className="font-semibold text-slate-800">Markets</h2>
-        <button onClick={() => router.push("/market")} className="text-blue-600 text-sm font-medium">
-          View all
-        </button>
-      </div>
+      <Sheet>
+        <BannerCarousel />
 
-      <div className="grid grid-cols-2 gap-3 mb-5">
-        {prices?.map((p) => {
-          const isUp = (p.change24h || 0) >= 0;
-          return (
-            <button
-              key={p.coin}
-              onClick={() => router.push(`/market/${p.coin}`)}
-              className="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 text-left"
-            >
-              <div className="flex justify-between items-start mb-2">
-                <span className="font-medium text-slate-800 text-sm">{p.coin.replace("USDT", "")}</span>
-                {p.change24h !== null && (
-                  <span
-                    className={`flex items-center gap-0.5 text-[10px] font-medium ${
-                      isUp ? "text-green-600" : "text-red-500"
-                    }`}
-                  >
-                    {isUp ? <TrendUpIcon /> : <TrendDownIcon />}
-                    {Math.abs(p.change24h).toFixed(2)}%
-                  </span>
-                )}
-              </div>
-              <div className="flex justify-between items-end">
-                <p className="text-slate-900 font-semibold text-sm">
-                  {p.price ? `$${p.price.toLocaleString()}` : "—"}
-                </p>
-                <Sparkline symbol={p.coin} isUp={isUp} />
-              </div>
+        <AnnouncementBar items={announcements} onOpen={() => router.push("/notifications")} />
+
+        {referral && (
+          <button
+            type="button"
+            onClick={() => router.push("/profile/referrals")}
+            className="w-full flex items-center gap-3 bg-card rounded-card p-3.5 mb-6 text-left"
+          >
+            <span className="w-10 h-10 rounded-[10px] bg-primary-tint text-primary flex items-center justify-center">
+              <Icon name="users" size={20} />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="flex items-center gap-2">
+                <span className="text-[15px] font-semibold text-ink">{referral.levelLabel}</span>
+                <span className="text-[12px] text-ink-2 num">{referral.totalTeamSize} team members</span>
+              </span>
+              <span className="block text-[12px] text-ink-2 truncate mt-0.5">
+                {referral.nextLevelLabel
+                  ? `${referral.referralsToNextLevel} more qualifying referral${referral.referralsToNextLevel === 1 ? "" : "s"} to reach ${referral.nextLevelLabel}`
+                  : "You've reached the highest level"}
+              </span>
+            </span>
+            <Icon name="chevron-right" size={18} className="text-ink-3" />
+          </button>
+        )}
+
+        <SectionTitle
+          right={
+            <button type="button" onClick={() => router.push("/market")} className="text-[13px] font-medium text-primary pb-1.5">
+              View all
             </button>
-          );
-        })}
-        {!prices && (
-          <div className="col-span-2 bg-white rounded-2xl p-4 shadow-sm border border-slate-100 text-center">
-            <p className="text-slate-400 text-sm">Loading prices...</p>
+          }
+        >
+          Markets
+        </SectionTitle>
+
+        {pricesError && !prices ? (
+          <ErrorState message="Couldn't load prices" onRetry={() => refetchPrices()} />
+        ) : (
+          <div className="grid grid-cols-2 gap-3 mb-6">
+            {pricesLoading &&
+              Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[118px] rounded-card" />)}
+            {prices?.map((p) => {
+              const t = live[p.coin];
+              const price = t?.price ?? p.price;
+              const change = t?.change24h ?? p.change24h;
+              const isUp = (change || 0) >= 0;
+              return (
+                <button
+                  key={p.coin}
+                  type="button"
+                  onClick={() => router.push(`/trade?symbol=${p.coin}`)}
+                  className="bg-card rounded-card p-3 text-left active:brightness-[0.98]"
+                >
+                  <div className="flex items-center gap-2">
+                    <CoinIcon symbol={p.coin} size={24} />
+                    <span className="text-[13px] font-semibold text-ink">{baseAsset(p.coin)}</span>
+                    <span className="text-[11px] text-ink-2">/USDT</span>
+                    {change !== null && change !== undefined && (
+                      <span className={`ml-auto text-[11px] font-semibold num ${isUp ? "text-success" : "text-danger"}`}>
+                        {fmtPct(change)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="num text-[17px] font-bold text-ink mt-2 leading-6">{price ? fmtPrice(price) : "—"}</p>
+                  <p className="num text-[11px] text-ink-2">{price ? `≈ ${fmtUsd(price)}` : " "}</p>
+                  <div className="mt-1.5">
+                    <Sparkline symbol={p.coin} isUp={isUp} height={30} />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         )}
-      </div>
 
-      <button
-        onClick={() => router.push("/trade")}
-        className="w-full bg-white rounded-2xl p-4 shadow-sm border border-slate-100 text-left flex justify-between items-center"
-      >
-        <div>
-          <p className="font-medium text-slate-800 text-sm">Explore Copy Trading</p>
-          <p className="text-xs text-slate-400">Follow active signals and start earning</p>
-        </div>
-        <span className="text-blue-600 text-sm font-medium">Go</span>
-      </button>
+        <button
+          type="button"
+          onClick={() => router.push("/trade")}
+          className="w-full flex items-center gap-3 rounded-card p-4 text-left bg-gradient-to-r from-primary-tint to-white border border-primary/15"
+        >
+          <span className="w-10 h-10 rounded-[10px] bg-primary text-white flex items-center justify-center">
+            <Icon name="signal" size={20} />
+          </span>
+          <span className="flex-1">
+            <span className="block text-[15px] font-semibold text-ink">Copy trading</span>
+            <span className="block text-[12px] text-ink-2">Follow active signals from the Trade tab</span>
+          </span>
+          <Icon name="chevron-right" size={18} className="text-primary" />
+        </button>
+      </Sheet>
     </div>
   );
 }

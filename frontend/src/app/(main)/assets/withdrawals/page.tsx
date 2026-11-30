@@ -1,9 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
-import { BackIcon } from "@/components/icons";
+import { fmtAmount, fmtDateTime, truncateMiddle } from "@/lib/format";
+import { Page, Icon, InfoRow, StatusPill, FilterPills, ListState, Button, toast, PillTone } from "@/components/ui";
 
 interface Withdrawal {
   _id: string;
@@ -15,56 +16,114 @@ interface Withdrawal {
   createdAt: string;
 }
 
-export default function WithdrawalHistoryPage() {
-  const router = useRouter();
+const PAGE_SIZE = 10;
 
-  const { data: withdrawals, isLoading } = useQuery<Withdrawal[]>({
+const STATUS: Record<string, { label: string; tone: PillTone }> = {
+  pending: { label: "Pending review", tone: "warning" },
+  approved: { label: "Completed", tone: "success" },
+  rejected: { label: "Rejected", tone: "danger" },
+};
+
+const FILTERS = [
+  { key: "all", label: "All" },
+  { key: "pending", label: "Pending" },
+  { key: "approved", label: "Completed" },
+  { key: "rejected", label: "Rejected" },
+];
+
+/** The backend stores "To TRC20: <address> | Rejected: <reason>" in the note */
+const parseNote = (note = "") => {
+  const to = /To (\w+): ([^\s|]+)/.exec(note);
+  const rejected = /Rejected: (.+)$/.exec(note);
+  return { network: to?.[1], address: to?.[2], reason: rejected?.[1]?.trim() };
+};
+
+function WithdrawalCard({ w }: { w: Withdrawal }) {
+  const s = STATUS[w.status] || { label: w.status, tone: "neutral" as PillTone };
+  const { network, address, reason } = parseNote(w.note);
+
+  const copy = async () => {
+    if (!address) return;
+    try {
+      await navigator.clipboard.writeText(address);
+      toast.success("Address copied");
+    } catch {
+      toast.error("Could not copy the address");
+    }
+  };
+
+  return (
+    <div className="bg-card rounded-card p-4 mb-3">
+      <div className="flex items-center justify-between mb-2">
+        <p className="num text-[18px] font-bold text-ink">
+          {fmtAmount(w.amount)} <span className="text-[13px] font-medium text-ink-2">USDT</span>
+        </p>
+        <StatusPill tone={s.tone}>{s.label}</StatusPill>
+      </div>
+      <InfoRow label="Fee" value={`${fmtAmount(w.fee)} USDT`} />
+      <InfoRow label="Received" value={`${fmtAmount(w.netAmount)} USDT`} />
+      {network && <InfoRow label="Network" value={network} />}
+      {address && (
+        <InfoRow
+          label="Address"
+          value={
+            <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 font-mono text-[12px]" aria-label="Copy address">
+              {truncateMiddle(address, 8, 6)}
+              <Icon name="copy" size={15} className="text-primary" />
+            </button>
+          }
+        />
+      )}
+      <InfoRow label="Time" value={fmtDateTime(w.createdAt)} />
+      {w.status === "rejected" && (
+        <p className="text-[12px] text-danger bg-danger-tint rounded-field px-3 py-2 mt-2">
+          Reason: {reason || "No reason given"}. The amount was returned to your funding wallet.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export default function WithdrawalRecordsPage() {
+  const [filter, setFilter] = useState("all");
+  const [visible, setVisible] = useState(PAGE_SIZE);
+
+  const { data, isLoading, isError, refetch } = useQuery<Withdrawal[]>({
     queryKey: ["myWithdrawals"],
     queryFn: async () => (await apiClient.get("/withdrawal")).data,
   });
 
-  const statusStyle = (status: string) => {
-    const styles: Record<string, string> = {
-      approved: "bg-green-50 text-green-600",
-      pending: "bg-orange-50 text-orange-600",
-      rejected: "bg-red-50 text-red-600",
-    };
-    return styles[status] || "bg-slate-100 text-slate-400";
-  };
+  const list = (data || []).filter((w) => filter === "all" || w.status === filter);
 
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-3 mb-6">
-        <button onClick={() => router.back()} className="text-slate-600">
-          <BackIcon />
-        </button>
-        <h1 className="text-lg font-semibold">Withdrawal History</h1>
+    <Page title="Withdrawal records" backHref="/assets">
+      <div className="mb-4">
+        <FilterPills
+          options={FILTERS}
+          active={filter}
+          onChange={(k) => {
+            setFilter(k);
+            setVisible(PAGE_SIZE);
+          }}
+        />
       </div>
 
-      {isLoading && <p className="text-slate-400 text-sm">Loading...</p>}
-      {!isLoading && withdrawals?.length === 0 && (
-        <p className="text-slate-400 text-sm">No withdrawals yet</p>
-      )}
-
-      {withdrawals?.map((w) => (
-        <div key={w._id} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-3">
-          <div className="flex justify-between items-start mb-2">
-            <p className="text-lg font-bold text-slate-900">${w.amount.toFixed(2)}</p>
-            <span className={`text-xs font-medium px-2.5 py-1 rounded-full capitalize ${statusStyle(w.status)}`}>
-              {w.status === "pending" ? "Processing" : w.status}
-            </span>
-          </div>
-          <div className="flex justify-between text-sm py-0.5">
-            <span className="text-slate-400">Fee</span>
-            <span className="text-slate-700">${w.fee.toFixed(2)}</span>
-          </div>
-          <div className="flex justify-between text-sm py-0.5 mb-1">
-            <span className="text-slate-400">Net Received</span>
-            <span className="text-slate-700">${w.netAmount.toFixed(2)}</span>
-          </div>
-          <p className="text-xs text-slate-400">{new Date(w.createdAt).toLocaleString()}</p>
-        </div>
-      ))}
-    </div>
+      <ListState
+        isLoading={isLoading}
+        isError={isError && !data}
+        onRetry={() => refetch()}
+        isEmpty={list.length === 0}
+        empty={{ title: "No withdrawals yet", description: filter === "all" ? undefined : "Nothing with this status." }}
+      >
+        {list.slice(0, visible).map((w) => (
+          <WithdrawalCard key={w._id} w={w} />
+        ))}
+        {visible < list.length && (
+          <Button variant="secondary" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
+            Load more
+          </Button>
+        )}
+      </ListState>
+    </Page>
   );
 }

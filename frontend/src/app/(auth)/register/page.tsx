@@ -3,9 +3,9 @@
 import { useState, FormEvent, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiClient } from "@/lib/apiClient";
-import Logo from "@/components/Logo";
+import AuthShell from "@/components/AuthShell";
 import { useAuthStore } from "@/store/authStore";
-import { EyeIcon, EyeOffIcon } from "@/components/icons";
+import { Field, Input, PasswordInput, CodeInput, Button, Notice, Icon } from "@/components/ui";
 import { apiErrorMessage } from "@/lib/apiError";
 
 function RegisterPageContent() {
@@ -23,7 +23,6 @@ function RegisterPageContent() {
   // Fill in the code automatically for a user who arrived through a referral link
   const [referralCode, setReferralCode] = useState(() => (searchParams.get("ref") || "").toUpperCase());
   const [agreeTerms, setAgreeTerms] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -87,160 +86,115 @@ function RegisterPageContent() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-blue-600 to-blue-500">
-      <div className="pt-16 pb-10 px-6 text-center text-white">
-        <Logo size={64} className="mx-auto mb-3" />
-        <p className="text-blue-100 text-xs font-medium tracking-wide mb-1">ORVION EXCHANGE</p>
-        <h1 className="text-2xl font-semibold">{step === "form" ? "Create Account" : "Verify Your Email"}</h1>
-        <p className="text-blue-100 text-sm mt-1">
-          {step === "form" ? "Fill in your details to get started" : `Enter the code sent to ${email}`}
-        </p>
-      </div>
-
-      <form
-        onSubmit={step === "form" ? handleFormSubmit : handleVerify}
-        className="flex-1 bg-white rounded-t-[28px] px-6 pt-8 pb-10"
-      >
+    <AuthShell
+      title={step === "form" ? "Create account" : "Verify your email"}
+      subtitle={step === "form" ? "Fill in your details to get started" : `Enter the code sent to ${email}`}
+    >
+      <form onSubmit={step === "form" ? handleFormSubmit : handleVerify} noValidate>
         {error && (
-          <div className="bg-red-50 text-red-600 text-sm rounded-lg px-3 py-2.5 mb-4">{error}</div>
+          <Notice tone="danger" className="mb-4">
+            {error}
+          </Notice>
         )}
 
         {step === "form" ? (
           <>
-            <label className="text-xs font-medium text-slate-500 mb-1.5 block">Full Name</label>
-            <input
-              type="text"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 mb-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
-              required
-            />
+            <Field label="Full name">
+              <Input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
+            </Field>
 
-            <label className="text-xs font-medium text-slate-500 mb-1.5 block">Username</label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(cleanUsername(e.target.value))}
-              placeholder="lowercase letters and numbers only"
-              maxLength={20}
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 mb-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
-              required
-            />
-
-            <label className="text-xs font-medium text-slate-500 mb-1.5 block">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 mb-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
-              required
-            />
-
-            <label className="text-xs font-medium text-slate-500 mb-1.5 block">Password</label>
-            <div className="relative mb-4">
-              <input
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 8 characters"
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
-                required
+            <Field label="Username" hint="3 to 20 lowercase letters and numbers">
+              <Input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(cleanUsername(e.target.value))}
+                placeholder="e.g. ali123"
+                maxLength={20}
+                autoComplete="username"
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-              >
-                {showPassword ? <EyeOffIcon /> : <EyeIcon />}
-              </button>
-            </div>
+            </Field>
 
-            <label className="text-xs font-medium text-slate-500 mb-1.5 block">Confirm Password</label>
-            <input
-              type={showPassword ? "text" : "password"}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 mb-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
-              required
-            />
+            <Field label="Email">
+              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+            </Field>
 
-            <label className="text-xs font-medium text-slate-500 mb-1.5 block">Referral Code (optional)</label>
-            <input
-              type="text"
-              value={referralCode}
-              onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 mb-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
-            />
+            <Field label="Password" hint="At least 8 characters">
+              <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />
+            </Field>
 
-            <label className="flex items-start gap-2 mb-6 cursor-pointer">
+            <Field label="Confirm password">
+              <PasswordInput
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                autoComplete="new-password"
+              />
+            </Field>
+
+            <Field label="Referral code (optional)">
+              <Input type="text" value={referralCode} onChange={(e) => setReferralCode(e.target.value.toUpperCase())} />
+            </Field>
+
+            <label className="flex items-start gap-2.5 mb-6 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={agreeTerms}
                 onChange={(e) => setAgreeTerms(e.target.checked)}
-                className="w-4 h-4 mt-0.5"
+                className="peer sr-only"
               />
-              <span className="text-xs text-slate-500">
-                I agree to the <span className="text-blue-600 font-medium">Terms & Conditions</span> and{" "}
-                <span className="text-blue-600 font-medium">Privacy Policy</span>
+              <span
+                className="mt-0.5 w-[18px] h-[18px] shrink-0 rounded-[5px] border-2 border-ink-3 flex items-center justify-center text-white peer-checked:bg-primary peer-checked:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary/30"
+                aria-hidden
+              >
+                {agreeTerms && <Icon name="check" size={13} strokeWidth={3} />}
+              </span>
+              <span className="text-[13px] text-ink-2 leading-5">
+                I agree to the <span className="text-primary font-medium">Terms and conditions</span> and{" "}
+                <span className="text-primary font-medium">Privacy policy</span>
               </span>
             </label>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-700 transition text-white font-medium py-3.5 rounded-xl disabled:opacity-50"
-            >
-              {loading ? "Sending OTP..." : "Sign Up"}
-            </button>
+            <Button type="submit" loading={loading}>
+              {loading ? "Sending code..." : "Sign up"}
+            </Button>
 
-            <p className="text-center text-sm text-slate-500 mt-6">
+            <p className="text-center text-[14px] text-ink-2 mt-6">
               Already have an account?{" "}
-              <a href="/login" className="text-blue-600 font-medium">Log in</a>
+              <a href="/login" className="text-primary font-semibold">
+                Log in
+              </a>
             </p>
           </>
         ) : (
           <>
-            <label className="text-xs font-medium text-slate-500 mb-1.5 block">6-Digit Code</label>
-            <input
-              type="text"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              placeholder="000000"
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 mb-6 text-center text-2xl tracking-[0.5em] font-semibold focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400"
-              maxLength={6}
-              autoFocus
-              required
-            />
+            <Field label="6-digit code" className="mb-6">
+              <CodeInput value={otp} onChange={setOtp} autoFocus required />
+            </Field>
 
-            <button
-              type="submit"
-              disabled={loading || otp.length !== 6}
-              className="w-full bg-blue-600 hover:bg-blue-700 transition text-white font-medium py-3.5 rounded-xl disabled:opacity-50"
-            >
-              {loading ? "Verifying..." : "Verify & Create Account"}
-            </button>
+            <Button type="submit" loading={loading} disabled={otp.length !== 6}>
+              {loading ? "Verifying..." : "Verify and create account"}
+            </Button>
 
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              className="mt-2"
               onClick={() => {
                 setStep("form");
                 setOtp("");
                 setError("");
               }}
-              className="w-full text-slate-400 text-sm font-medium py-3 mt-2"
             >
               Back to edit details
-            </button>
+            </Button>
           </>
         )}
       </form>
-    </div>
+    </AuthShell>
   );
 }
 
 export default function RegisterPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-blue-600" />}>
+    <Suspense fallback={<div className="min-h-full bg-primary" />}>
       <RegisterPageContent />
     </Suspense>
   );

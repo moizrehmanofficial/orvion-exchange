@@ -1,8 +1,9 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { Toaster } from "@/components/ui";
 
-// Admin uses the full width, the rest of the app sits in a 430px mobile frame
+// Admin uses the full width; the user app sits in a centered 480px mobile frame
 export default function AppFrame({ children }: { children: React.ReactNode }) {
   const isAdmin = usePathname().startsWith("/admin");
 
@@ -11,8 +12,11 @@ export default function AppFrame({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="h-dvh w-full flex justify-center bg-slate-300 overflow-hidden">
-      <div className="w-full max-w-[430px] h-full bg-slate-50 shadow-2xl relative overflow-y-auto">{children}</div>
+    <div className="h-dvh w-full flex justify-center bg-[#e6eaf0] overflow-hidden">
+      <div className="ox w-full max-w-[480px] h-full bg-page relative overflow-y-auto overflow-x-hidden sm:shadow-[0_0_40px_rgba(16,24,40,0.12)]">
+        {children}
+      </div>
+      <Toaster />
     </div>
   );
 }

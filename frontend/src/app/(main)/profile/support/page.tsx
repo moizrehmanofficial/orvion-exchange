@@ -1,56 +1,55 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { BackIcon, ShieldIcon } from "@/components/icons";
+import { Page, Icon } from "@/components/ui";
+
+const SUPPORT_EMAIL = "mdangerous786@gmail.com";
+
+const FAQ = [
+  {
+    q: "Deposit or withdrawal issue?",
+    a: "Include the amount and time from your deposit or withdrawal records when you contact support.",
+  },
+  {
+    q: "Verification rejected?",
+    a: "Check the reason on the Identity verification page, then submit again with clearer photos.",
+  },
+  {
+    q: "Lost access to your account?",
+    a: "Use Forgot password on the login screen, or contact support if you also lost access to your authenticator.",
+  },
+];
 
 export default function SupportPage() {
-  const router = useRouter();
-
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-3 mb-6">
-        <button onClick={() => router.back()} className="text-slate-600">
-          <BackIcon />
-        </button>
-        <h1 className="text-lg font-semibold">Support</h1>
-      </div>
-
-      <div className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4 text-center">
-        <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-3">
-          <ShieldIcon />
+    <Page title="Customer support" backHref="/profile">
+      <div className="bg-card rounded-card p-5 mb-5 text-center">
+        <div className="w-14 h-14 mx-auto mb-3 rounded-full bg-primary-tint text-primary flex items-center justify-center">
+          <Icon name="support" size={28} />
         </div>
-        <p className="font-medium text-slate-800 mb-1">Need help?</p>
-        <p className="text-sm text-slate-500 mb-4">
-          Our support team is here to help with deposits, withdrawals, KYC, or any account issues.
+        <p className="text-[15px] font-semibold text-ink mb-1">Need help?</p>
+        <p className="text-[13px] text-ink-2 mb-4">
+          Our support team helps with deposits, withdrawals, verification and account issues.
         </p>
-        
-          <a href="mailto:mdangerous786@gmail.com"
-          className="inline-block bg-blue-600 text-white text-sm font-medium px-6 py-2.5 rounded-xl"
+        <a
+          href={`mailto:${SUPPORT_EMAIL}`}
+          className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-card bg-primary text-white text-[15px] font-semibold"
         >
-          Email Support
+          <Icon name="mail" size={18} /> Email support
         </a>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-        <div className="p-4 border-b border-slate-50">
-          <p className="text-sm font-medium text-slate-800">Deposit or withdrawal issue?</p>
-          <p className="text-xs text-slate-400 mt-1">
-            Include your transaction ID from the deposit or withdrawal history when contacting support.
-          </p>
-        </div>
-        <div className="p-4 border-b border-slate-50">
-          <p className="text-sm font-medium text-slate-800">KYC rejected?</p>
-          <p className="text-xs text-slate-400 mt-1">
-            Check the rejection reason on your Identity Verification page, then resubmit with clearer photos.
-          </p>
-        </div>
-        <div className="p-4">
-          <p className="text-sm font-medium text-slate-800">Lost access to your account?</p>
-          <p className="text-xs text-slate-400 mt-1">
-            Use the Forgot Password option on the login screen, or contact support if you also lost access to 2FA.
-          </p>
-        </div>
+      <p className="text-[13px] font-semibold text-ink mb-2">Common questions</p>
+      <div className="bg-card rounded-card divide-y divide-line">
+        {FAQ.map((f) => (
+          <details key={f.q} className="group px-4 py-3.5">
+            <summary className="flex items-center justify-between cursor-pointer list-none text-[14px] font-medium text-ink">
+              {f.q}
+              <Icon name="chevron-down" size={18} className="text-ink-2 transition-transform group-open:rotate-180" />
+            </summary>
+            <p className="text-[13px] text-ink-2 mt-2 leading-5">{f.a}</p>
+          </details>
+        ))}
       </div>
-    </div>
+    </Page>
   );
 }
