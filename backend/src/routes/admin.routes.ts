@@ -92,7 +92,7 @@ router.post("/revenue/reset", requireMainAdmin, resetRevenue);
 
 
 
-// Sirf Main Admin
+// Main Admin only
 router.get("/users/:id", requireMainAdmin, getUserDetail);
 router.patch("/users/:id", requireMainAdmin, updateUser);
 router.post("/users/:id/toggle-ban", requireMainAdmin, toggleBan);

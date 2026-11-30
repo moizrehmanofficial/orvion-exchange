@@ -7,7 +7,7 @@ let socket: Socket | null = null;
 export const connectSocket = (token: string): Socket => {
   if (socket?.connected) return socket;
 
-  // Sirf aakhir ka "/api" hatao, kyunki Socket.io ko server ka base URL chahiye
+  // Remove only the trailing "/api", because Socket.io needs the server's base URL
   const baseUrl = process.env.NEXT_PUBLIC_API_URL!.replace(/\/api\/?$/, "");
 
   socket = io(baseUrl, {

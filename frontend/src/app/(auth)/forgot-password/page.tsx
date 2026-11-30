@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { apiClient } from "@/lib/apiClient";
 import Logo from "@/components/Logo";
 import { EyeIcon, EyeOffIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 export default function ForgotPasswordPage() {
   const router = useRouter();
@@ -24,8 +25,8 @@ export default function ForgotPasswordPage() {
     try {
       await apiClient.post("/auth/forgot-password/request-otp", { email });
       setStep("reset");
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Something went wrong");
+    } catch (err) {
+      setError(apiErrorMessage(err, "Something went wrong"));
     } finally {
       setLoading(false);
     }
@@ -38,8 +39,8 @@ export default function ForgotPasswordPage() {
     try {
       await apiClient.post("/auth/forgot-password/reset", { email, otp, newPassword });
       setSuccess(true);
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Something went wrong");
+    } catch (err) {
+      setError(apiErrorMessage(err, "Something went wrong"));
     } finally {
       setLoading(false);
     }

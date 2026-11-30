@@ -11,6 +11,7 @@ import Rings from "@/components/halo/Rings";
 import CashflowChart from "@/components/halo/CashflowChart";
 import HIcon from "@/components/halo/HIcon";
 import { islandToast } from "@/components/halo/Island";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface Stats {
   totalUsers: number;
@@ -74,7 +75,7 @@ function ConfirmDialog({
       });
       onClose();
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   return (
@@ -101,7 +102,7 @@ function ConfirmDialog({
               onChange={(e) => setReason(e.target.value)}
               maxLength={200}
             />
-            <p style={{ margin: 0, fontSize: 12 }}>The full amount is refunded to the user's Funding Wallet.</p>
+            <p style={{ margin: 0, fontSize: 12 }}>The full amount is refunded to the user&apos;s Funding Wallet.</p>
           </div>
         )}
 
@@ -200,16 +201,16 @@ export default function AdminDashboardPage() {
           <div className="h-rings">
             <Rings items={rings} />
             <div className="h-rl">
-              <div style={{ ["--c" as any]: "#ff375f" }}>
+              <div style={{ "--c": "#ff375f" } as React.CSSProperties}>
                 <small>Withdrawals processed</small>
                 <b>{stats?.withdrawals.processedToday ?? 0}</b> <em>/ {(stats?.withdrawals.processedToday ?? 0) + (stats?.withdrawals.pending ?? 0)}</em>
               </div>
-              <div style={{ ["--c" as any]: "#30d158" }}>
+              <div style={{ "--c": "#30d158" } as React.CSSProperties}>
                 <small>Verifications reviewed</small>
                 <b>{stats?.kyc.reviewedToday ?? 0}</b> <em>/ {(stats?.kyc.reviewedToday ?? 0) + (stats?.kyc.pending ?? 0)}</em>
               </div>
               {stats?.deposits && (
-                <div style={{ ["--c" as any]: "#40c8e0" }}>
+                <div style={{ "--c": "#40c8e0" } as React.CSSProperties}>
                   <small>Deposits confirmed</small>
                   <b>{stats.deposits.confirmedToday}</b> <em>/ {stats.deposits.totalToday}</em>
                 </div>

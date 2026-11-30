@@ -88,7 +88,7 @@ export const getUsers = async (req: AuthRequest, res: Response) => {
   });
 };
 
-// Har user ka trade-signal profit + referral-bonus total nikalta hai, ek hi query se
+// Totals each user's trade-signal profit + referral bonus in a single query
 const getEarningsMap = async (userIds: any[]) => {
   const [tradeResults, referralResults] = await Promise.all([
     Order.aggregate([
@@ -142,7 +142,7 @@ export const toggleBan = async (req: AuthRequest, res: Response) => {
   const nowBanned = !user.isBanned;
   await User.updateOne({ _id: user._id }, { $set: { isBanned: nowBanned } });
 
-  // Ban hote hi refresh-session khatam
+  // End the refresh session as soon as the user is banned
   if (nowBanned) {
     await Session.deleteMany({ userId: user._id });
     disconnectUser(id);
@@ -163,12 +163,12 @@ export const adjustBalance = async (req: AuthRequest, res: Response) => {
 
   const field = wallet === "funding" ? "fundingBalance" : "tradingBalance";
 
-  // $inc atomic hai: deposit/withdrawal/trade-profit ke saath ek saath bhi koi update lost nahi hota.
-  // Minus karte waqt filter ensure karta hai ke balance zero se neeche na jaye.
+  // $inc is atomic: no update is lost even alongside a deposit, withdrawal or trade profit.
+  // When subtracting, the filter makes sure the balance never goes below zero.
   const filter: any = { _id: id };
   if (amount < 0) filter[field] = { $gte: -amount };
 
-  const updated = await User.findOneAndUpdate(filter, { $inc: { [field]: amount } }, { new: true }).select(
+  const updated = await User.findOneAndUpdate(filter, { $inc: { [field]: amount } }, { returnDocument: "after" }).select(
     "fundingBalance tradingBalance pendingVolumeRemaining"
   );
 
@@ -228,7 +228,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
   if (typeof email === "string" && email.length > 200) {
     return res.status(400).json({ message: "Invalid email" });
   }
-  // Admin khud ko demote karke system ko admin-less nahi chhod sakta
+  // An admin cannot demote themselves and leave the system without an admin
   if (id === req.userId && role !== undefined && role !== user.role) {
     return res.status(400).json({ message: "You cannot change your own role" });
   }
@@ -298,7 +298,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
   }
 
   await user.save();
-  // Ban ho ya role badla ho, purana session khatam taake naye rights ke saath dobara login ho
+  // If banned or the role changed, end the old session so they log in again with the new rights
   if (user.isBanned || changes.some((c) => c.startsWith("role:"))) {
     await Session.deleteMany({ userId: user._id });
     disconnectUser(id);
@@ -339,12 +339,12 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
     return res.status(400).json({ message: "Cannot delete an admin account from this screen" });
   }
 
-  // Balance zabt hota hai (company ke paas rehta hai). Audit ke liye log mein likha jayega.
+  // The balance is forfeited (it stays with the company). It is written to the log for auditing.
   const forfeitedFunding = user.fundingBalance || 0;
   const forfeitedTrading = user.tradingBalance || 0;
 
-  // Is user ki pending withdrawal / underpaid deposit band karo, warna koi admin galti se
-  // approve karke payout bhej sakta hai. Refund nahi hota (funds zabt hain).
+  // Close this user's pending withdrawals / underpaid deposits, otherwise an admin could
+  // approve one by mistake and send a payout. No refund (the funds are forfeited).
   await Transaction.updateMany(
     { userId: id, status: { $in: ["pending", "underpaid"] } },
     { $set: { status: "rejected", resolution: "admin_rejected", resolvedBy: req.userId } }
@@ -353,10 +353,10 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
   // Cancel this user's active trades, otherwise the maintenance sweep keeps picking them up every minute
   await Order.updateMany({ userId: id, status: "active" }, { $set: { status: "cancelled", closedAt: new Date() } });
 
-  // Is user ke referrals ka referredBy ghost ID par point na kare
+  // Make sure this user's referrals no longer point to a deleted referredBy ID
   await User.updateMany({ referredBy: id }, { $unset: { referredBy: 1 } });
 
-  // Pehle ancestors ke counts ghatao (user abhi database mein hona chahiye), phir delete karo
+  // First decrease the ancestors' counts (the user must still exist in the database), then delete
   if (user.firstDepositBonusGiven) {
     await bumpAncestorReferralCounts(id, -1);
   }

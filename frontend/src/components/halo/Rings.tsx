@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 export interface RingItem {
-  value: number; // 0 se 1
+  value: number; // 0 to 1
   color: string;
   r: number;
 }

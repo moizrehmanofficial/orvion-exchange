@@ -6,7 +6,7 @@ export default function ServiceWorkerRegister() {
   useEffect(() => {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {
-        // Silent fail — installability bas optional enhancement hai
+        // Fail silently: installability is only an optional enhancement
       });
     }
   }, []);

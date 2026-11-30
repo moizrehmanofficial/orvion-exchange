@@ -1,15 +1,15 @@
 import mongoose from "mongoose";
 
-// Paison ke liye: snapshot read (transaction ko ek consistent tasveer dikhti hai) aur
-// majority write (commit tab tak "ho gaya" nahi jab tak zyada tar nodes ne na likh liya ho).
+// For money: snapshot reads (the transaction sees one consistent picture) and
+// majority writes (a commit is not "done" until most nodes have written it).
 const TRANSACTION_OPTIONS = {
   readConcern: { level: "snapshot" as const },
   writeConcern: { w: "majority" as const },
 };
 
-// ZAROORI: callback MongoDB dobara chala sakta hai (write conflict ya commit retry par).
-// Is liye callback ke andar sirf database ka kaam karo. Notification, socket, email, push
-// sab transaction ke BAAD karo, warna retry par user ko double notification jayegi.
+// IMPORTANT: MongoDB may run the callback again (on a write conflict or a commit retry).
+// So do only database work inside the callback. Notifications, sockets, email and push
+// all go AFTER the transaction, otherwise a retry sends the user a double notification.
 export const runInTransaction = async <T>(
   callback: (session: mongoose.ClientSession) => Promise<T>
 ): Promise<T> => {

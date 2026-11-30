@@ -4,6 +4,7 @@ import { useState, FormEvent } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import { CloseIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface AdminBanner {
   _id: string;
@@ -32,7 +33,7 @@ function UploadForm({ type, onDone }: { type: "fixed" | "auto"; onDone: () => vo
       });
     },
     onSuccess: onDone,
-    onError: (err: any) => setError(err.response?.data?.message || "Upload failed"),
+    onError: (err) => setError(apiErrorMessage(err, "Upload failed")),
   });
 
   const handleSubmit = (e: FormEvent) => {
@@ -86,7 +87,15 @@ function UploadForm({ type, onDone }: { type: "fixed" | "auto"; onDone: () => vo
   );
 }
 
-function BannerCard({ banner, onToggle, onDelete, isToggling, isDeleting }: any) {
+interface BannerCardProps {
+  banner: AdminBanner;
+  onToggle: (id: string) => void;
+  onDelete: (id: string) => void;
+  isToggling: boolean;
+  isDeleting: boolean;
+}
+
+function BannerCard({ banner, onToggle, onDelete, isToggling, isDeleting }: BannerCardProps) {
   return (
     <div className="bg-white rounded-2xl p-3 shadow-sm border border-slate-100 mb-3">
       <img src={banner.imageUrl} alt={banner.title || "Banner"} className="w-full h-32 object-cover rounded-lg mb-3" />
@@ -141,7 +150,7 @@ export default function AdminBannersPage() {
 
       {isLoading && <p className="text-slate-400 text-sm">Loading...</p>}
 
-      {/* Fixed Banner — sirf ek */}
+      {/* Fixed Banner: only one */}
       <div className="mb-6">
         <h2 className="font-semibold text-slate-800 mb-1">Fixed Banner</h2>
         <p className="text-xs text-slate-400 mb-3">

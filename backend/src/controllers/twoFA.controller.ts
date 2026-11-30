@@ -7,9 +7,9 @@ import { AuthRequest } from "../middleware/auth.middleware";
 import { refreshCookieOptions } from "../utils/cookies";
 import { checkTotpCode } from "../utils/totp";
 
-// epochTolerance: server aur Google Authenticator ke clocks mein chhota sa farq
-// (jo VMs/dev machines mein common hota hai) accommodate karta hai — ±60 second
-// tak ka drift ab bhi valid code accept karega
+// epochTolerance allows a small clock difference between the server and Google Authenticator
+// (common on VMs and dev machines): up to ±60 seconds of drift
+// still accepts a valid code
 const VERIFY_OPTIONS = { epochTolerance: 60 };
 
 export const setupTwoFA = async (req: AuthRequest, res: Response) => {

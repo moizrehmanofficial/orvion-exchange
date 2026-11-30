@@ -95,13 +95,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     const socket = connectSocket(accessToken);
 
-    socket.on("notification:new", (n: any) => {
+    socket.on("notification:new", (n?: { title?: string; message?: string }) => {
       queryClient.invalidateQueries({ queryKey: ["adminPendingWithdrawals"] });
       queryClient.invalidateQueries({ queryKey: ["adminPendingKyc"] });
       queryClient.invalidateQueries({ queryKey: ["adminUnderpaid"] });
       queryClient.invalidateQueries({ queryKey: ["adminUnreadCount"] });
       queryClient.invalidateQueries({ queryKey: ["adminDashStats"] });
-      // Naya alert island mein
+      // Show the new alert in the island
       islandToast({ text: n?.title ? `${n.title}${n.message ? " · " + n.message : ""}` : "New notification", ms: 4500 });
     });
 

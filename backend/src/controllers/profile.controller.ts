@@ -19,7 +19,7 @@ export const getAvatars = async (req: AuthRequest, res: Response) => {
   });
 };
 
-// Avatar lagana: free ho ya pehle khareeda hua ho
+// Apply an avatar: either free or already purchased
 export const updateAvatar = async (req: AuthRequest, res: Response) => {
   const item = getAvatar(req.body?.avatarKey);
   if (!item) return res.status(400).json({ message: "Invalid avatar" });
@@ -33,17 +33,17 @@ export const updateAvatar = async (req: AuthRequest, res: Response) => {
   res.json({ message: "Avatar updated", avatarKey: item.key });
 };
 
-// Premium avatar khareedna: Funding balance se, atomic
+// Buy a premium avatar from the Funding balance, atomically
 export const purchaseAvatar = async (req: AuthRequest, res: Response) => {
   const found = getAvatar(req.body?.avatarKey);
   if (!found) return res.status(400).json({ message: "Invalid avatar" });
   if (found.tier === "free") return res.status(400).json({ message: "This avatar is free, no purchase needed" });
 
-  // Cents tak round, taake 9.99 jaisi qeemat se balance mein float ka bacha hua hissa na rahe
+  // Round to cents so prices like 9.99 never leave a floating point remainder in the balance
   const item = { ...found, price: Math.round(found.price * 100) / 100 };
 
   const balances = await runInTransaction(async (session) => {
-    // Ek hi query mein: balance kafi ho, user ban na ho, aur avatar pehle se na ho
+    // One query checks everything: enough balance, user not banned, avatar not owned yet
     const updated = await User.findOneAndUpdate(
       {
         _id: req.userId,
@@ -56,7 +56,7 @@ export const purchaseAvatar = async (req: AuthRequest, res: Response) => {
         $addToSet: { ownedAvatars: item.key },
         $set: { avatarKey: item.key },
       },
-      { new: true, session }
+      { returnDocument: "after", session }
     ).select("fundingBalance tradingBalance pendingVolumeRemaining");
 
     if (!updated) {

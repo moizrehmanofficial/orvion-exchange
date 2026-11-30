@@ -6,6 +6,7 @@ import { apiClient } from "@/lib/apiClient";
 import Logo from "@/components/Logo";
 import { useAuthStore } from "@/store/authStore";
 import { EyeIcon, EyeOffIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -21,7 +22,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const goToApp = (user: any) => {
+  const goToApp = (user: { role?: string }) => {
     const isAdmin = user.role === "main_admin" || user.role === "sub_admin";
     router.replace(isAdmin ? "/admin/dashboard" : "/home");
   };
@@ -42,8 +43,8 @@ export default function LoginPage() {
       setAccessToken(res.data.accessToken);
       setUser(res.data.user);
       goToApp(res.data.user);
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Login failed. Please try again.");
+    } catch (err) {
+      setError(apiErrorMessage(err, "Login failed. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -62,8 +63,8 @@ export default function LoginPage() {
       setAccessToken(res.data.accessToken);
       setUser(res.data.user);
       goToApp(res.data.user);
-    } catch (err: any) {
-      setError(err.response?.data?.message || "Invalid code");
+    } catch (err) {
+      setError(apiErrorMessage(err, "Invalid code"));
     } finally {
       setLoading(false);
     }

@@ -7,7 +7,7 @@ export interface IRevenueSettings extends Document {
   avatarRevenueResetBy?: mongoose.Types.ObjectId;
 }
 
-// Singleton document: poori app ke liye ek hi row
+// Singleton document: one row for the whole app
 const revenueSettingsSchema = new Schema<IRevenueSettings>(
   {
     resetAt: { type: Date, default: () => new Date(0) },

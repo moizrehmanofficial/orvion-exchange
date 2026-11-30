@@ -31,7 +31,7 @@ export const uploadBanner = async (req: AuthRequest, res: Response) => {
 
   if (!file) return res.status(400).json({ message: "Image file is required" });
 
-  // Fixed banner ek waqt mein sirf EK active honi chahiye — pehle check karo
+  // Only ONE fixed banner may be active at a time, so check first
   if (bannerType === "fixed") {
     const existingFixed = await Banner.findOne({ type: "fixed" });
     if (existingFixed) {

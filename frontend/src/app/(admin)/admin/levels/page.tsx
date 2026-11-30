@@ -61,7 +61,7 @@ export default function AdminLevelsPage() {
     <div className="p-4">
       <h1 className="text-lg font-semibold mb-4">Levels</h1>
 
-      {/* 7 tabs ek screen mein fit nahi hote, isliye horizontal scroll */}
+      {/* 7 tabs do not fit on one screen, so they scroll horizontally */}
       <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1 mb-4">
         {LEVEL_NUMBERS.map((n) => {
           const count = levels?.find((l) => l.level === n)?.count;

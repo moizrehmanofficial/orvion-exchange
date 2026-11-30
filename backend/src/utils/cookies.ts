@@ -1,8 +1,8 @@
 const isProd = process.env.NODE_ENV === "production";
 
-// secure: production mein cookie sirf HTTPS par jati hai.
-// sameSite lax: app aur api ek hi domain ke subdomains hon (app.orvionexchange.com / api.orvionexchange.com)
-// to ye "same-site" hain aur cookie sahi chalti hai.
+// secure: in production the cookie is sent over HTTPS only.
+// sameSite lax: when app and api are subdomains of one domain (app.orvionexchange.com / api.orvionexchange.com)
+// they count as "same-site" and the cookie works.
 export const refreshCookieOptions = {
   httpOnly: true,
   secure: isProd,

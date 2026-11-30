@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, DragEvent, KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, DragEvent, KeyboardEvent } from "react";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_SIZE_MB = 4;
@@ -19,18 +19,13 @@ export default function ImageDropzone({ label, hint, file, onChange }: ImageDrop
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-
-  // Preview URL banao aur cleanup pe free karo (memory leak se bachne ke liye)
+  // Create a preview URL for the file and free it on cleanup (to avoid a memory leak)
+  const previewUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => {
-    if (!file) {
-      setPreviewUrl(null);
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
   const acceptFile = (f: File | undefined | null) => {
     if (!f) return;
@@ -72,7 +67,7 @@ export default function ImageDropzone({ label, hint, file, onChange }: ImageDrop
         className="hidden"
         onChange={(e) => {
           acceptFile(e.target.files?.[0]);
-          e.target.value = ""; // same file dobara select karne ki ijazat
+          e.target.value = ""; // allows selecting the same file again
         }}
       />
 

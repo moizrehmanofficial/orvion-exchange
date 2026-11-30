@@ -24,7 +24,7 @@ interface NotificationItem {
   createdAt: string;
 }
 
-const TYPE_CONFIG: Record<string, { icon: any; bg: string; text: string }> = {
+const TYPE_CONFIG: Record<string, { icon: () => React.JSX.Element; bg: string; text: string }> = {
   deposit: { icon: ArrowDownIcon, bg: "bg-green-50", text: "text-green-600" },
   withdrawal: { icon: ArrowUpIcon, bg: "bg-orange-50", text: "text-orange-600" },
   kyc: { icon: ShieldIcon, bg: "bg-blue-50", text: "text-blue-600" },

@@ -35,8 +35,8 @@ export const createNowPayment = async ({ totalAmount, orderId, network }: Create
   return response.data;
 };
 
-// NEW: seedha NOWPayments se current status poocho — webhook fail ho jaye
-// (ngrok down, signature masla, ya koi bhi wajah) to bhi ye system ko self-healing banata hai
+// Asks NOWPayments directly for the current status. If the webhook fails
+// (ngrok down, signature problem or any other reason), this keeps the system self-healing
 export const getPaymentStatus = async (paymentId: string) => {
   const response = await client.get(`/payment/${paymentId}`);
   return response.data; // { payment_status, actually_paid, pay_amount, price_amount, ... }

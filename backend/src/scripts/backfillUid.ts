@@ -6,8 +6,8 @@ import mongoose from "mongoose";
 const run = async () => {
   await connectDB();
 
-  // +password zaroori hai — password field "select: false" hai, agar isay load
-  // na karein to save() ke waqt "password required" wali validation error aayegi
+  // +password is required: the password field is "select: false", and if it is not
+  // loaded, save() fails with the "password required" validation error
   const users = await User.find({
     $or: [{ uid: { $exists: false } }, { uid: "" }, { uid: null }],
   }).select("+password");
@@ -15,7 +15,7 @@ const run = async () => {
   console.log(`Found ${users.length} users without a UID`);
 
   for (const user of users) {
-    await user.save(); // pre('validate') hook khud UID generate kar dega
+    await user.save(); // the pre('validate') hook generates the UID
     console.log(`Backfilled UID for ${user.email}: ${user.uid}`);
   }
 

@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import { BackIcon, IdCardIcon, CheckIcon, ClockIcon, CloseIcon } from "@/components/icons";
 import ImageDropzone from "@/components/ImageDropzone";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface KycStatus {
   basicVerificationStatus: "none" | "pending" | "approved" | "rejected";
@@ -45,7 +46,7 @@ function BasicForm({ onDone }: { onDone: () => void }) {
   const mutation = useMutation({
     mutationFn: () => apiClient.post("/kyc/basic/submit", { fullName, phone, country, address }),
     onSuccess: onDone,
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const handleSubmit = (e: FormEvent) => {
@@ -94,7 +95,7 @@ function AdvanceForm({ onDone }: { onDone: () => void }) {
       });
     },
     onSuccess: onDone,
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const handleSubmit = (e: FormEvent) => {

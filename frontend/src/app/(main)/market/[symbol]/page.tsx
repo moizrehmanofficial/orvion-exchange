@@ -25,7 +25,7 @@ export default function CoinDetailPage() {
   const coinData = prices?.find((p) => p.coin === symbol);
   const isUp = (coinData?.change24h || 0) >= 0;
 
-  // TradingView widget ko chahiye "BINANCE:BTCUSDT" jaisa format
+  // The TradingView widget needs a format like "BINANCE:BTCUSDT"
   const tradingViewSymbol = `BINANCE:${symbol}`;
   const widgetUrl = `https://s.tradingview.com/widgetembed/?symbol=${tradingViewSymbol}&interval=15&theme=light&style=1&locale=en&hide_top_toolbar=0&hide_legend=0&save_image=0`;
 

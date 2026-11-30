@@ -2,9 +2,9 @@ import { Response, NextFunction } from "express";
 import { verifyTwoFAPendingToken } from "../utils/jwt";
 import { AuthRequest } from "./auth.middleware";
 
-// Login ka pehla step (password check) successful hone ke baad milne wale
-// temporary token ko verify karta hai — normal "protect" middleware se bilkul
-// alag secret use karta hai, isliye dono tokens kabhi ek dusre ki jagah use nahi ho sakte
+// Verifies the temporary token issued after the first login step (password check)
+// succeeds. It uses a completely different secret from the normal "protect"
+// middleware, so the two tokens can never be used in place of each other
 export const requireTwoFAPendingToken = (req: AuthRequest, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
 

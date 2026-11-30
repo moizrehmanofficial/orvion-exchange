@@ -18,7 +18,7 @@ router.use(protect);
 
 router.post("/signals", requireAdmin, createSignal);
 router.get("/signals", getActiveSignals);
-// History aur Deactivate sirf Main Admin ka hai, jaisa UI mein hai. Ab API bhi wahi rule enforce karti hai.
+// History and Deactivate are Main Admin only, as in the UI. The API now enforces the same rule.
 router.get("/signals/all", requireMainAdmin, getAllSignalsForAdmin);
 router.post("/signals/:id/deactivate", requireMainAdmin, deactivateSignal);
 router.post("/follow", followSignal);

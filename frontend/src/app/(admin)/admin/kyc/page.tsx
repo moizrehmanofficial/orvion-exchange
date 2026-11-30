@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import { useAuthStore } from "@/store/authStore";
@@ -178,7 +178,12 @@ function AdvanceTab({ search }: { search: string }) {
 
 function HistoryTab({ search }: { search: string }) {
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [search]);
+  // Go back to page 1 whenever the search changes (React's "adjust state when a prop changes" pattern)
+  const [lastSearch, setLastSearch] = useState(search);
+  if (search !== lastSearch) {
+    setLastSearch(search);
+    setPage(1);
+  }
 
   const { data, isLoading } = useQuery<{ users: HistoryItem[]; page: number; totalPages: number }>({
     queryKey: ["adminKycHistory", search, page],

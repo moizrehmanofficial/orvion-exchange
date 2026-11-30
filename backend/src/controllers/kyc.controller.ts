@@ -28,8 +28,8 @@ export const submitBasicKyc = async (req: AuthRequest, res: Response) => {
   user.basicSubmittedAt = new Date();
   await user.save();
 
-  // Basic Verification ko 1 minute baad khud-b-khud approve kar dete hain —
-  // koi manual admin-review nahi hoti is step ke liye
+  // Basic Verification is approved automatically after 1 minute;
+  // there is no manual admin review for this step
   await basicKycQueue.add(
     "auto-approve",
     { userId: user._id.toString() },

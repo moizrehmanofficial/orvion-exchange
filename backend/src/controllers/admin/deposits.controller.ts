@@ -103,7 +103,7 @@ export const rejectUnderpaidDeposit = async (req: AuthRequest, res: Response) =>
       resolvedBy: req.userId,
       note: `${existing.note} | Rejected by admin: ${reason || "No reason given"}`,
     },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!txn) return res.status(409).json({ message: "This deposit was already processed" });
 

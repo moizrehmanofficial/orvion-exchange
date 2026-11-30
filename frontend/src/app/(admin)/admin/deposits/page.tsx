@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import { useAuthStore } from "@/store/authStore";
 import TabBar from "@/components/TabBar";
 import Pagination from "@/components/Pagination";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface Deposit {
   _id: string;
@@ -52,13 +53,13 @@ function ReviewCard({ d }: { d: Deposit }) {
     mutationFn: (payload: { mode: "full" | "partial"; amount?: number }) =>
       apiClient.post(`/admin/deposits/${d._id}/approve`, payload),
     onSuccess: refresh,
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const reject = useMutation({
     mutationFn: () => apiClient.post(`/admin/deposits/${d._id}/reject`, { reason }),
     onSuccess: refresh,
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const busy = approve.isPending || reject.isPending;
@@ -195,7 +196,12 @@ function ReviewTab() {
 function HistoryTab() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [search]);
+  // Go back to page 1 whenever the search changes (React's "adjust state when a prop changes" pattern)
+  const [lastSearch, setLastSearch] = useState(search);
+  if (search !== lastSearch) {
+    setLastSearch(search);
+    setPage(1);
+  }
 
   const { data, isLoading } = useQuery<{ deposits: Deposit[]; page: number; totalPages: number }>({
     queryKey: ["adminDeposits", search, page],

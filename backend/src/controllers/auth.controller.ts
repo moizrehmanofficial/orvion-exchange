@@ -120,7 +120,7 @@ export const login = async (req: Request, res: Response) => {
   const isMatch = await bcrypt.compare(password, user.password);
   if (!isMatch) return res.status(400).json({ message: "Invalid credentials" });
 
-  // Password sahi hone ke BAAD ban batao, warna koi bhi kisi ki ban-status check kar sakta hai
+  // Reveal the ban only AFTER the password is correct, otherwise anyone could check someone's ban status
   if (user.isBanned) {
     return res.status(403).json({ message: "Your account has been suspended. Please contact support." });
   }
@@ -192,10 +192,10 @@ export const resetPassword = async (req: Request, res: Response) => {
   res.json({ message: "Password reset successful. Please log in with your new password." });
 };
 
-// NEW: logged-in user apna login password badle — current password maang kar
-// (Forgot-Password wale flow se alag: wahan OTP se identity confirm hoti hai
-// kyunki user login nahi kar pa raha; yahan user already logged in hai, isliye
-// current password se hi confirm kar lete hain — ye dono standard patterns hain)
+// Logged-in user changes their login password by confirming the current one.
+// (Different from the Forgot Password flow: there the OTP proves identity because
+// the user cannot log in; here the user is already logged in, so the current
+// password is enough. Both are standard patterns.)
 export const changePassword = async (req: AuthRequest, res: Response) => {
   const { currentPassword, newPassword } = req.body;
 
@@ -215,9 +215,9 @@ export const changePassword = async (req: AuthRequest, res: Response) => {
   user.password = await bcrypt.hash(newPassword, 10);
   await user.save();
 
-  // Yahan bhi security requirement wahi hai — password change hote hi saare
-  // OTHER sessions revoke ho jayein (current session zinda rakhte hain, warna
-  // user apni hi request ke beech mein khud logout ho jayega)
+  // Same security requirement here: changing the password must revoke all
+  // OTHER sessions (the current session stays alive, otherwise the user
+  // would log themselves out in the middle of their own request)
   await Session.findOneAndUpdate(
     { userId: user._id },
     { refreshToken: req.cookies?.refreshToken || "" }

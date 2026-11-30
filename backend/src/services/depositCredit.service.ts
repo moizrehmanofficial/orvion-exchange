@@ -22,8 +22,8 @@ interface CreditOptions {
   resolvedBy?: string;
 }
 
-// Deposit credit karne ka wahid raasta (webhook, polling, admin approve teeno yahi use karte hain).
-// Wapas true tab deta hai jab asal mein credit hua; already-processed hone par false.
+// The only way to credit a deposit (webhook, polling and admin approval all use it).
+// Returns true only when a credit actually happened; false if it was already processed.
 export const creditDeposit = async (txnId: string, options: CreditOptions = {}): Promise<boolean> => {
   let credited = false;
   let creditedAmount = 0;
@@ -60,7 +60,7 @@ export const creditDeposit = async (txnId: string, options: CreditOptions = {}):
     user.fundingBalance = (user.fundingBalance || 0) + creditAmount;
     wasFirstDeposit = false;
 
-    // Pehli qualifying deposit (minimum $50) par 5% bonus — amount koi bhi ho
+    // 5% bonus on the first qualifying deposit (minimum $50), whatever the amount
     if (!user.firstDepositBonusGiven && creditAmount >= MIN_DEPOSIT) {
       wasFirstDeposit = true;
       user.firstDepositBonusGiven = true;
@@ -94,7 +94,7 @@ export const creditDeposit = async (txnId: string, options: CreditOptions = {}):
 
   if (!credited) return false;
 
-  // Notifications/level-updates transaction ke BAAD — retry hone par duplicate na hon
+  // Notifications/level updates run AFTER the transaction, so a retry never duplicates them
   if (referrerNotice) {
     const r = referrerNotice as { id: any; amount: number; name: string };
     await notify(r.id, "Referral Bonus", `You earned $${r.amount.toFixed(2)} from ${r.name}'s first deposit`, "referral");

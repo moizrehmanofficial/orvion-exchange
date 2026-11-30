@@ -7,7 +7,7 @@ const router = Router();
 
 router.use(protect);
 
-router.post("/", authLimiter, submitWithdrawal); // funding-password brute-force se bachne ke liye
+router.post("/", authLimiter, submitWithdrawal); // protects against funding-password brute force
 router.get("/", getMyWithdrawals);
 
 export default router;

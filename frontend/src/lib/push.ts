@@ -22,7 +22,7 @@ const getRegistration = async () => {
   return registration;
 };
 
-// Browser mein subscription ho aur server par bhi is device ka record maujood ho
+// A subscription exists in the browser and the server also has a record for this device
 export const isSubscribedOnThisDevice = async (): Promise<boolean> => {
   if (!isPushSupported() || Notification.permission !== "granted") return false;
 

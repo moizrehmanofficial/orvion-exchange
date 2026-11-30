@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useHalo } from "@/store/haloStore";
 import { ACCENTS, wallCSS } from "@/lib/haloTheme";
 import "@/components/halo/halo.css";
@@ -12,10 +12,15 @@ interface Layer {
 
 export default function HaloRoot({ children }: { children: React.ReactNode }) {
   const { mode, wall, accent, glass, reduce } = useHalo();
-  const [mounted, setMounted] = useState(false);
+  // false on the server and during hydration, true in the browser after that
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const [hour, setHour] = useState(12);
 
-  // Schedule mode: har minute check, 6 AM se 6 PM tak Light
+  // Schedule mode: check every minute, Light from 6 AM to 6 PM
   useEffect(() => {
     const tick = () => setHour(new Date().getHours());
     tick();
@@ -24,29 +29,30 @@ export default function HaloRoot({ children }: { children: React.ReactNode }) {
   }, []);
   const [layers, setLayers] = useState<Layer[]>([]);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Auto = device ke time ke hisaab se: 6 AM se 6 PM Light, baaki Dark
+  // Auto = based on the device time: Light from 6 AM to 6 PM, Dark otherwise
   const light = mounted && (mode === "auto" ? hour >= 6 && hour < 18 : mode === "light");
   const css = wallCSS(wall, light);
 
-  // Naya wallpaper upar aata hai aur fade-in hota hai, purana baad mein hat jata hai
+  // The new wallpaper is added on top and fades in; the old one is removed afterwards
+  const [layerCss, setLayerCss] = useState<string | null>(null);
+  if (mounted && css !== layerCss) {
+    setLayerCss(css);
+    setLayers((l) => [...l, { id: (l[l.length - 1]?.id ?? 0) + 1, css }]);
+  }
+
   useEffect(() => {
-    if (!mounted) return;
-    const id = Date.now();
-    setLayers((l) => [...l, { id, css }]);
-    const t = setTimeout(() => setLayers((l) => l.filter((x) => x.id >= id)), 950);
+    if (layers.length < 2) return;
+    const newest = layers[layers.length - 1].id;
+    const t = setTimeout(() => setLayers((l) => l.filter((x) => x.id >= newest)), 950);
     return () => clearTimeout(t);
-  }, [css, mounted]);
+  }, [layers]);
 
   const cls = ["halo", light ? "light" : "", mounted && glass === "clear" ? "clear" : "", mounted && reduce ? "reduce" : ""]
     .filter(Boolean)
     .join(" ");
 
   return (
-    <div className={cls} style={{ ["--accent" as any]: ACCENTS[mounted ? accent : "blue"].c }}>
+    <div className={cls} style={{ "--accent": ACCENTS[mounted ? accent : "blue"].c } as React.CSSProperties}>
       {layers.map((l) => (
         <div key={l.id} className="halo-wall" style={{ background: l.css }} />
       ))}

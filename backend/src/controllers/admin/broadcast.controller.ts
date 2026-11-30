@@ -23,11 +23,11 @@ export const getBroadcastHistory = async (req: AuthRequest, res: Response) => {
   const pageNum = parseInt(page as string);
   const limitNum = parseInt(limit as string);
 
-  // "as any" — Mongoose v9 ke naye internal filter-type (_QueryFilter) ke sath
-  // TypeScript "type" field ko strict enum literal maangta hai jabke hum yahan
-  // plain object likh rahe hain jo "string" ban jata hai. Runtime pe koi farq
-  // nahi padta (Mongoose khud query ko sahi se handle karta hai), sirf
-  // type-checker ko bypass kar rahe hain isi jagah.
+  // "as any": with Mongoose v9's new internal filter type (_QueryFilter),
+  // TypeScript expects the "type" field to be a strict enum literal, while here
+  // we write a plain object that becomes "string". It makes no difference at
+  // runtime (Mongoose handles the query correctly); we only bypass the
+  // type checker in this one place.
   const filter = { type: "broadcast", userId: { $exists: false } } as any;
 
   const total = await Notification.countDocuments(filter);

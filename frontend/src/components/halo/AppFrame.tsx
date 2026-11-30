@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 
-// Admin poori chaudai mein, baaqi app 430px mobile frame mein
+// Admin uses the full width, the rest of the app sits in a 430px mobile frame
 export default function AppFrame({ children }: { children: React.ReactNode }) {
   const isAdmin = usePathname().startsWith("/admin");
 

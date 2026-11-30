@@ -1,7 +1,7 @@
-// multer aur web-push ke koi built-in TypeScript types nahi hain, aur hum jaan-boojh kar
-// @types/multer install nahi karte (uska Express-namespace augmentation humare custom
-// AuthRequest/UploadedFile setup se conflict karta hai). Ye minimal declarations sirf
-// TypeScript ko "in modules ko import karna valid hai" batati hain — dono jagah code
-// already apne khud ke type-casts (`as any`, custom interfaces) use kar raha hai.
+// multer and web-push ship no built-in TypeScript types, and we deliberately do not
+// install @types/multer (its Express namespace augmentation conflicts with our custom
+// AuthRequest/UploadedFile setup). These minimal declarations only tell TypeScript that
+// importing these modules is valid; the code in both places already uses its own type casts
+// (`as any`, custom interfaces).
 declare module "multer";
 declare module "web-push";

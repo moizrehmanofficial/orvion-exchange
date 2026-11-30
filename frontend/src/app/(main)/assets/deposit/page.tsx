@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { apiClient } from "@/lib/apiClient";
 import { BackIcon, CopyIcon, ClockIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface DepositResult {
   payAddress: string;
@@ -72,12 +73,15 @@ export default function DepositPage() {
     queryFn: async () => (await apiClient.get("/deposit/active")).data,
   });
 
-  useEffect(() => {
+  // Show an already active deposit as soon as it loads (adjusting state during render, not in an effect)
+  const [loadedActive, setLoadedActive] = useState<typeof activeData>(undefined);
+  if (activeData !== loadedActive) {
+    setLoadedActive(activeData);
     if (activeData?.activeDeposit) {
       setResult(activeData.activeDeposit);
       setExpired(false);
     }
-  }, [activeData]);
+  }
 
   const mutation = useMutation({
     mutationFn: () => apiClient.post("/deposit", { amount: parseFloat(amount), network }),
@@ -85,7 +89,7 @@ export default function DepositPage() {
       setResult(res.data);
       setExpired(false);
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const cancelMutation = useMutation({
@@ -95,7 +99,7 @@ export default function DepositPage() {
       setExpired(false);
       queryClient.invalidateQueries({ queryKey: ["activeDeposit"] });
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Could not cancel the deposit"),
+    onError: (err) => setError(apiErrorMessage(err, "Could not cancel the deposit")),
   });
 
   const { data: statusData } = useQuery({
@@ -148,12 +152,12 @@ export default function DepositPage() {
 
   const isUnderpaid = statusData?.status === "underpaid";
   const showSuccess = statusData?.status === "approved";
-  // Deposit confirm hote hi poora background (QR/countdown) hide ho jata hai —
-  // sirf overlay dikhta hai, koi "do screens" wala confusing experience nahi
+  // As soon as the deposit is confirmed, the whole background (QR/countdown) is hidden;
+  // only the overlay shows, so there is no confusing "two screens" experience
   const showResult = !!result && !showSuccess && (!expired || isUnderpaid);
   const showExpired = expired && !showResult && !showSuccess;
 
-  // Overlay dismiss hote hi user Home pe chala jata hai, purani QR screen pe wapas nahi atakta
+  // When the overlay is dismissed the user goes Home, instead of getting stuck on the old QR screen
   const handleDismissSuccess = () => {
     setResult(null);
     router.push("/home");

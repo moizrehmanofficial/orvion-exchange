@@ -12,8 +12,8 @@ export const subscribeToPush = async (req: AuthRequest, res: Response) => {
     return res.status(400).json({ message: "Invalid subscription data" });
   }
 
-  // Upsert endpoint par hota hai. Agar ye device pehle kisi aur user ke naam tha,
-  // to ab current user ka ho jata hai
+  // Upsert on the endpoint. If this device belonged to another user before,
+  // it now belongs to the current user
   await WebPushSubscription.findOneAndUpdate(
     { endpoint },
     { userId: req.userId, endpoint, keys, device },
@@ -31,7 +31,7 @@ export const unsubscribeFromPush = async (req: AuthRequest, res: Response) => {
   res.json({ message: "Unsubscribed from push notifications" });
 };
 
-// Ye device subscribed hai ya nahi (endpoint client bhejta hai)
+// Whether this device is subscribed (the client sends the endpoint)
 export const getPushStatus = async (req: AuthRequest, res: Response) => {
   const endpoint = typeof req.query.endpoint === "string" ? req.query.endpoint : "";
   if (!endpoint) return res.json({ isSubscribed: false });

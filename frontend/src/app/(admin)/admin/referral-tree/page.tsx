@@ -5,11 +5,12 @@ import { useMutation } from "@tanstack/react-query";
 import { toPng } from "html-to-image";
 import { apiClient } from "@/lib/apiClient";
 import { SearchIcon, DownloadIcon } from "@/components/icons";
-import ReferralTreeNode from "@/components/ReferralTreeNode";
+import ReferralTreeNode, { type TreeNodeData } from "@/components/ReferralTreeNode";
 import { useAuthStore } from "@/store/authStore";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface TreeData {
-  tree: any;
+  tree: TreeNodeData;
   totalTeamSize: number;
 }
 
@@ -75,7 +76,7 @@ export default function AdminReferralTreePage() {
 
       {mutation.isError && (
         <div className="bg-red-50 text-red-600 text-sm rounded-lg px-3 py-2.5 mb-4">
-          {(mutation.error as any)?.response?.data?.message || "User not found"}
+          {apiErrorMessage(mutation.error, "User not found")}
         </div>
       )}
 

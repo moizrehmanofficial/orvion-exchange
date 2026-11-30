@@ -3,7 +3,7 @@ import { redisClient } from "../config/redis";
 
 const OTP_TTL_SECONDS = 10 * 60;
 const MAX_ATTEMPTS_PER_OTP = 5;
-// Ek identifier ke liye ek ghante mein kul galat guesses, chahe kitne bhi naye OTP mangwa lo
+// Total wrong guesses per identifier per hour, no matter how many new OTPs are requested
 const MAX_FAILS_PER_HOUR = 15;
 const FAIL_WINDOW_SECONDS = 60 * 60;
 
@@ -14,8 +14,8 @@ const failsKey = (purpose: string, id: string) => `otp_fails:${purpose}:${norm(i
 
 export const generateOtp = (): string => crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
 
-// incr ke baad TTL na lage (process beech mein mar jaye) to counter hamesha ke liye atak sakta hai.
-// Is liye TTL khud check karke lagate hain.
+// If the TTL is not set after incr (the process dies in between), the counter could stay stuck forever.
+// So we check and set the TTL ourselves.
 const incrWithTtl = async (key: string, ttlSeconds: number): Promise<number> => {
   const value = await redisClient.incr(key);
   if ((await redisClient.ttl(key)) < 0) await redisClient.expire(key, ttlSeconds);
@@ -24,14 +24,14 @@ const incrWithTtl = async (key: string, ttlSeconds: number): Promise<number> => 
 
 export const saveOtp = async (purpose: string, identifier: string, otp: string): Promise<void> => {
   await redisClient.set(otpKey(purpose, identifier), otp, "EX", OTP_TTL_SECONDS);
-  // Sirf is OTP ka counter reset hota hai. Ghante wala failsKey jaan-boojh kar reset nahi hota.
+  // Only this OTP's counter is reset. The hourly failsKey is deliberately not reset.
   await redisClient.del(attemptsKey(purpose, identifier));
 };
 
 export const verifyOtp = async (purpose: string, identifier: string, otp: unknown): Promise<boolean> => {
   const fKey = failsKey(purpose, identifier);
 
-  // Ghante ka cap poora ho chuka to sahi code bhi qabool nahi
+  // Once the hourly cap is reached, even a correct code is not accepted
   const fails = Number(await redisClient.get(fKey)) || 0;
   if (fails >= MAX_FAILS_PER_HOUR) return false;
 

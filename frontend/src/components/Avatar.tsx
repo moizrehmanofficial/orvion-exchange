@@ -12,10 +12,10 @@ interface AvatarProps {
 export default function Avatar({ avatarKey: rawKey, size = 48, fallbackLetter = "U", className = "" }: AvatarProps) {
   const [failedKey, setFailedKey] = useState<string | null>(null);
 
-  // Kuch na chuna ho to default d1 (logo wala avatar)
+  // If nothing is chosen, use the default d1 (the logo avatar)
   const avatarKey = rawKey || "d1";
 
-  // Image load na ho to harf wala gola
+  // If the image fails to load, show a circle with the initial
   if (failedKey === avatarKey) {
     return (
       <div

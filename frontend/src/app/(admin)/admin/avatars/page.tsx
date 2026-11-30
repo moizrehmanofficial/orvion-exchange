@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import Avatar from "@/components/Avatar";
@@ -38,7 +38,12 @@ export default function AdminAvatarSalesPage() {
   const [page, setPage] = useState(1);
   const [confirming, setConfirming] = useState(false);
   const queryClient = useQueryClient();
-  useEffect(() => setPage(1), [search]);
+  // Go back to page 1 whenever the search changes (React's "adjust state when a prop changes" pattern)
+  const [lastSearch, setLastSearch] = useState(search);
+  if (search !== lastSearch) {
+    setLastSearch(search);
+    setPage(1);
+  }
 
   const { data, isLoading } = useQuery<SalesResponse>({
     queryKey: ["adminAvatarSales", search, page],

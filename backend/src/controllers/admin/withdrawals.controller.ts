@@ -65,12 +65,12 @@ export const getWithdrawalHistory = async (req: AuthRequest, res: Response) => {
 export const approveWithdrawal = async (req: AuthRequest, res: Response) => {
   const id = req.params.id as string;
 
-  // Atomic: sirf wahi request jeet'ti hai jo status ko "pending" se "approved" karti hai.
-  // Doosri request ko null milta hai, aur reject ke saath race mein bhi sirf ek hi jeet'ta hai.
+  // Atomic: only the request that moves the status from "pending" to "approved" wins.
+  // Any other request gets null, and in a race with reject only one can win.
   const txn = await Transaction.findOneAndUpdate(
     { _id: id, type: "withdrawal", status: "pending" },
     { status: "approved", resolvedBy: req.userId },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!txn) {
     return res.status(409).json({ message: "Withdrawal not found or already processed" });
@@ -98,22 +98,22 @@ export const rejectWithdrawal = async (req: AuthRequest, res: Response) => {
   let refundedUser: any = null;
 
   await runInTransaction(async (session) => {
-    // Atomic: sirf pending withdrawal hi reject hoti hai. Approve ke saath race mein sirf ek jeet'ta hai.
+    // Atomic: only a pending withdrawal can be rejected. In a race with approve only one wins.
     const existing = await Transaction.findOne({ _id: id, type: "withdrawal", status: "pending" }).session(session);
     if (!existing) throw new HttpError(409, "Withdrawal not found or already processed");
 
     const txn = await Transaction.findOneAndUpdate(
       { _id: id, type: "withdrawal", status: "pending" },
       { $set: { status: "rejected", resolvedBy: req.userId, note: `${existing.note || ""} | Rejected: ${reason || "No reason given"}` } },
-      { new: true, session }
+      { returnDocument: "after", session }
     );
     if (!txn) throw new HttpError(409, "Withdrawal not found or already processed");
 
-    // $inc atomic hai: refund ke saath koi doosra balance-update lost nahi hota
+    // $inc is atomic: no other balance update is lost alongside the refund
     const user = await User.findByIdAndUpdate(
       txn.userId,
       { $inc: { fundingBalance: txn.amount } },
-      { new: true, session }
+      { returnDocument: "after", session }
     ).select("fundingBalance tradingBalance pendingVolumeRemaining");
     if (!user) throw new HttpError(404, "User not found");
 

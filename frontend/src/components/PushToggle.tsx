@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { BellIcon } from "@/components/icons";
 import { isPushSupported, isSubscribedOnThisDevice, subscribeToPush, unsubscribeFromPush } from "@/lib/push";
+import { apiErrorMessage } from "@/lib/apiError";
 
 export default function PushToggle() {
   const [checking, setChecking] = useState(true);
@@ -13,18 +14,17 @@ export default function PushToggle() {
 
   useEffect(() => {
     let cancelled = false;
-    const ok = isPushSupported();
-    setSupported(ok);
 
-    if (!ok) {
+    // Check support and the current subscription, then update the state once
+    const check = async () => {
+      const ok = isPushSupported();
+      const subscribed = ok ? await isSubscribedOnThisDevice().catch(() => false) : false;
+      if (cancelled) return;
+      setSupported(ok);
+      setEnabled(subscribed);
       setChecking(false);
-      return;
-    }
-
-    isSubscribedOnThisDevice()
-      .then((v) => !cancelled && setEnabled(v))
-      .catch(() => {})
-      .finally(() => !cancelled && setChecking(false));
+    };
+    check();
 
     return () => {
       cancelled = true;
@@ -42,8 +42,8 @@ export default function PushToggle() {
         await subscribeToPush();
         setEnabled(true);
       }
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || "Something went wrong");
+    } catch (err) {
+      setError(apiErrorMessage(err, err instanceof Error ? err.message : "Something went wrong"));
     } finally {
       setLoading(false);
     }

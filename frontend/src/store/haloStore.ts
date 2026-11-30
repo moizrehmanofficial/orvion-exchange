@@ -14,7 +14,7 @@ interface HaloState {
   set: (p: Partial<Omit<HaloState, "set">>) => void;
 }
 
-// Sirf admin ki appearance yaad rakhta hai (is browser mein)
+// Remembers only the admin's appearance (in this browser)
 export const useHalo = create<HaloState>()(
   persist(
     (set) => ({

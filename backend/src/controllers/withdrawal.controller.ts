@@ -52,12 +52,12 @@ export const submitWithdrawal = async (req: AuthRequest, res: Response) => {
     });
   }
 
-  // Attempt pehle atomically reserve hota hai, phir compare. Warna ek saath 100 requests
-  // lock lagne se pehle apne saare guesses check karwa leti hain.
+  // The attempt is reserved atomically first, then compared. Otherwise 100 parallel requests
+  // could check all their guesses before the lock kicks in.
   const reserved = await User.findByIdAndUpdate(
     user._id,
     { $inc: { fundingPasswordFailedAttempts: 1 } },
-    { new: true }
+    { returnDocument: "after" }
   ).select("fundingPasswordFailedAttempts");
   const attempts = reserved?.fundingPasswordFailedAttempts || 0;
 
@@ -103,11 +103,11 @@ export const submitWithdrawal = async (req: AuthRequest, res: Response) => {
   const { fee, netAmount } = calculateWithdrawalFee(amount);
 
   const { transaction, balances } = await runInTransaction(async (session) => {
-    // Atomic: balance kam ho ya user ban ho jaye to update hi nahi hota
+    // Atomic: no update at all if the balance is too low or the user got banned
     const updated = await User.findOneAndUpdate(
       { _id: req.userId, isBanned: false, fundingBalance: { $gte: amount } },
       { $inc: { fundingBalance: -amount } },
-      { new: true, session }
+      { returnDocument: "after", session }
     ).select("fundingBalance tradingBalance pendingVolumeRemaining");
 
     if (!updated) throw new HttpError(400, "Insufficient funding balance");
@@ -140,8 +140,8 @@ export const submitWithdrawal = async (req: AuthRequest, res: Response) => {
 
   emitToUser(req.userId!, "wallet:update", balances);
 
-  // Paisa kat chuka hai aur withdrawal ban chuki hai. Notification fail ho to bhi user ko
-  // error nahi dikhana, warna wo dobara submit karega aur double withdrawal ban jayegi.
+  // The money is already deducted and the withdrawal exists. If the notification fails, do not
+  // show the user an error, or they will submit again and create a double withdrawal.
   try {
     await notifyAdmins(
       "New Withdrawal Request",

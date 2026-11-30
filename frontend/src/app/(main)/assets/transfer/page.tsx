@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import { BackIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface WalletData {
   fundingBalance: number;
@@ -32,7 +33,7 @@ export default function TransferPage() {
       queryClient.invalidateQueries({ queryKey: ["wallet"] });
       router.push("/assets");
     },
-    onError: (err: any) => setError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const handleSubmit = (e: FormEvent) => {
@@ -47,11 +48,11 @@ export default function TransferPage() {
   const hasPendingVolume = (wallet?.pendingVolumeRemaining || 0) > 0;
 
   const handleMax = () => {
-    // floor: round-up se amount balance se zyada ho jata tha
+    // floor: rounding up used to make the amount larger than the balance
     setAmount((Math.floor(availableBalance * 100) / 100).toFixed(2));
   };
 
-  // Live preview — jaise hi amount type ho, turant dikhao kitna fee lagega aur kitna receive hoga
+  // Live preview: as soon as an amount is typed, show the fee and the amount received
   const preview = useMemo(() => {
     const numAmount = parseFloat(amount);
     if (!numAmount || numAmount <= 0) return null;
@@ -106,7 +107,7 @@ export default function TransferPage() {
           </button>
         </div>
 
-        {/* Available balance card — hamesha dikhta hai, direction ke hisab se badal jata hai */}
+        {/* Available balance card: always visible, changes with the direction */}
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-4">
           <p className="text-xs text-slate-400 mb-1">
             {direction === "funding_to_trading" ? "Funding Wallet Balance" : "Trading Wallet Balance"}
@@ -114,7 +115,7 @@ export default function TransferPage() {
           <p className="text-2xl font-bold text-slate-900">${availableBalance.toFixed(2)}</p>
         </div>
 
-        {/* Pending volume — hamesha prominently dikhta hai jab bhi > 0 ho, dono directions mein */}
+        {/* Pending volume: always shown prominently whenever it is > 0, in both directions */}
         {hasPendingVolume && (
           <div className="bg-orange-50 rounded-xl p-4 mb-4">
             <p className="text-xs text-orange-700 font-medium mb-1">
@@ -152,7 +153,7 @@ export default function TransferPage() {
           Available: ${availableBalance.toFixed(2)}
         </p>
 
-        {/* Live fee/receive preview — sirf jab amount type ho aur Trading→Funding ho, aur pending volume ho */}
+        {/* Live fee/receive preview: only when an amount is typed, the direction is Trading→Funding and there is pending volume */}
         {preview && direction === "trading_to_funding" && (
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-4">
             <div className="flex justify-between text-sm py-1">

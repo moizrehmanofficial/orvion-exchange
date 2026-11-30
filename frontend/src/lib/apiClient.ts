@@ -3,10 +3,10 @@ import { useAuthStore } from "@/store/authStore";
 
 export const apiClient = axios.create({
   baseURL: process.env.NEXT_PUBLIC_API_URL,
-  withCredentials: true, // refresh-token cookie automatically bhejne ke liye
+  withCredentials: true, // send the refresh-token cookie automatically
 });
 
-// Har request ke sath automatically access token attach karo
+// Attach the access token to every request automatically
 apiClient.interceptors.request.use((config) => {
   const token = useAuthStore.getState().accessToken;
   if (token) {
@@ -15,7 +15,7 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-// Agar 401 aaye (token expire), khud-b-khud refresh karke request dobara try karo
+// On a 401 (expired token), refresh automatically and retry the request
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {

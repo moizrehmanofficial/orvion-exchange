@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useEffect, FormEvent } from "react";
+import { useState, FormEvent } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
 import { useAuthStore } from "@/store/authStore";
 import { BackIcon, TrashIcon } from "@/components/icons";
+import { apiErrorMessage } from "@/lib/apiError";
 
 interface UserDetail {
   _id: string;
@@ -72,8 +73,11 @@ export default function AdminUserDetailPage() {
   const [exactError, setExactError] = useState("");
   const [exactSuccess, setExactSuccess] = useState("");
 
-  useEffect(() => {
-    if (user) {
+  // Fill the form whenever fresh user data arrives (adjusting state during render, not in an effect)
+  const [loadedUser, setLoadedUser] = useState<typeof user>(undefined);
+  if (user && user !== loadedUser) {
+    setLoadedUser(user);
+    {
       setFullName(user.fullName || "");
       setUsername(user.username || "");
       setEmail(user.email || "");
@@ -84,7 +88,7 @@ export default function AdminUserDetailPage() {
       setSetFundingValue(user.fundingBalance?.toFixed(2) ?? "");
       setSetTradingValue(user.tradingBalance?.toFixed(2) ?? "");
     }
-  }, [user]);
+  }
 
   const refreshUser = () => queryClient.invalidateQueries({ queryKey: ["adminUserDetail", id] });
 
@@ -101,7 +105,7 @@ export default function AdminUserDetailPage() {
       setProfileError("");
       refreshUser();
     },
-    onError: (err: any) => setProfileError(err.response?.data?.message || "Something went wrong"),
+    onError: (err) => setProfileError(apiErrorMessage(err, "Something went wrong")),
   });
 
   const adjustBalance = useMutation({
@@ -148,7 +152,7 @@ export default function AdminUserDetailPage() {
           setAmount("");
           setNote("");
         },
-        onError: (err: any) => setBalanceError(err.response?.data?.message || "Something went wrong"),
+        onError: (err) => setBalanceError(apiErrorMessage(err, "Something went wrong")),
       }
     );
   };
@@ -173,7 +177,7 @@ export default function AdminUserDetailPage() {
       { wallet: target, amount: delta, note: "Balance set directly by admin" },
       {
         onSuccess: () => setExactSuccess(`${target === "funding" ? "Funding" : "Trading"} balance updated`),
-        onError: (err: any) => setExactError(err.response?.data?.message || "Something went wrong"),
+        onError: (err) => setExactError(apiErrorMessage(err, "Something went wrong")),
       }
     );
   };
