@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { QRCodeCanvas } from "qrcode.react";
 import { apiClient } from "@/lib/apiClient";
-import { BackIcon, CopyIcon } from "@/components/icons";
+import { fmtAmount, fmtDate } from "@/lib/format";
+import { Page, Icon, Button, Skeleton, SectionTitle, StatusPill, ListState, toast } from "@/components/ui";
 
 interface DirectReferral {
   _id: string;
   fullName: string;
   username: string;
-  kycStatus: string;
+  basicVerificationStatus?: string;
   createdAt: string;
 }
 
@@ -26,111 +27,161 @@ interface ReferralInfo {
   directReferrals: DirectReferral[];
 }
 
-export default function ReferralsPage() {
-  const router = useRouter();
-  const [copied, setCopied] = useState(false);
+/** "Ali Raza" -> "Ali R." */
+const shortName = (name: string) => {
+  const [first, ...rest] = name.trim().split(/\s+/);
+  return rest.length ? `${first} ${rest[rest.length - 1][0]}.` : first;
+};
 
-  const { data, isLoading } = useQuery<ReferralInfo>({
+export default function InviteFriendsPage() {
+  const qrWrap = useRef<HTMLDivElement>(null);
+
+  const { data, isLoading, isError, refetch } = useQuery<ReferralInfo>({
     queryKey: ["referralInfo"],
     queryFn: async () => (await apiClient.get("/referral/me")).data,
   });
 
-  const referralLink = data?.referralCode
-    ? `${window.location.origin}/register?ref=${data.referralCode}`
-    : "";
+  const referralLink =
+    data?.referralCode && typeof window !== "undefined" ? `${window.location.origin}/register?ref=${data.referralCode}` : "";
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(referralLink);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copy = async (text: string, message: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(message);
+    } catch {
+      toast.error("Could not copy");
+    }
+  };
+
+  const share = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: "Join me on Orvion Exchange", text: `Use my code ${data?.referralCode}`, url: referralLink });
+      } catch {
+        // The user closed the share sheet
+      }
+    } else {
+      copy(referralLink, "Invite link copied");
+    }
+  };
+
+  const saveQr = () => {
+    const canvas = qrWrap.current?.querySelector("canvas");
+    if (!canvas) return;
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = `orvion-invite-${data?.referralCode}.png`;
+    a.click();
   };
 
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-3 mb-6">
-        <button onClick={() => router.back()} className="text-slate-600">
-          <BackIcon />
-        </button>
-        <h1 className="text-lg font-semibold">Referrals</h1>
-      </div>
-
-      <div className="bg-gradient-to-br from-blue-600 to-blue-500 text-white rounded-2xl p-5 mb-4">
-        <div className="flex justify-between items-start mb-3">
-          <div>
-            <p className="text-sm opacity-80">Your Referral Code</p>
-            <p className="text-2xl font-bold mt-1 tracking-wider">
-              {isLoading ? "..." : data?.referralCode}
-            </p>
-          </div>
-          <span className="bg-white/20 text-xs font-semibold px-3 py-1.5 rounded-full">
-            {data?.levelLabel || "Level 0"}
-          </span>
+    <Page title="Invite friends" backHref="/profile">
+      <div className="rounded-card bg-gradient-to-br from-primary to-primary-soft text-white p-5 mb-4">
+        <div className="flex items-start justify-between">
+          <p className="text-[13px] text-white/85">Your referral code</p>
+          {data?.levelLabel && (
+            <span className="h-6 px-2.5 rounded-full bg-white/20 text-[12px] font-semibold flex items-center">{data.levelLabel}</span>
+          )}
         </div>
-
+        <div className="flex items-center gap-3 mt-1">
+          {isLoading ? (
+            <Skeleton className="h-9 w-40 bg-white/25" />
+          ) : (
+            <p className="text-[30px] leading-9 font-bold tracking-[0.12em]">{data?.referralCode}</p>
+          )}
+          {data?.referralCode && (
+            <button
+              type="button"
+              onClick={() => copy(data.referralCode, "Referral code copied")}
+              aria-label="Copy referral code"
+              className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center"
+            >
+              <Icon name="copy" size={18} />
+            </button>
+          )}
+        </div>
         {data?.nextLevelLabel && (
-          <p className="text-xs opacity-80 mb-3">
+          <p className="text-[12px] text-white/80 mt-2">
             {data.referralsToNextLevel} more qualifying referral{data.referralsToNextLevel === 1 ? "" : "s"} to reach {data.nextLevelLabel}
           </p>
         )}
 
-        <button
-          onClick={handleCopy}
-          className="flex items-center justify-center gap-2 bg-white/15 backdrop-blur w-full py-2.5 rounded-xl text-sm font-medium"
-        >
-          <CopyIcon /> {copied ? "Link Copied!" : "Copy Referral Link"}
-        </button>
-      </div>
-
-      <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-4">
-        <p className="text-xs text-slate-400">Total Referral Earnings</p>
-        <p className="text-2xl font-bold text-green-600 mt-0.5">
-          ${isLoading ? "..." : (data?.totalReferralEarnings ?? 0).toFixed(2)}
-        </p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 mb-5">
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-          <p className="text-2xl font-bold text-slate-900">
-            {isLoading ? "..." : data?.directReferralCount}
-          </p>
-          <p className="text-xs text-slate-400 mt-1">Direct Referrals</p>
-        </div>
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
-          <p className="text-2xl font-bold text-slate-900">
-            {isLoading ? "..." : data?.totalTeamSize}
-          </p>
-          <p className="text-xs text-slate-400 mt-1">Total Team</p>
+        <div className="mt-4 bg-white/15 rounded-field flex items-center gap-2 pl-3 pr-1 h-11">
+          <span className="flex-1 truncate text-[13px] text-white/90">{referralLink || "..."}</span>
+          <button
+            type="button"
+            onClick={() => copy(referralLink, "Invite link copied")}
+            disabled={!referralLink}
+            className="h-9 px-3 rounded-field bg-white text-primary text-[13px] font-semibold"
+          >
+            Copy
+          </button>
         </div>
       </div>
 
-      <p className="text-slate-400 text-xs mb-4">
-        Share your code with friends. When they make their first deposit, you both earn a 5% bonus
-        on that deposit. Only referrals who have deposited count toward your team and level.
-      </p>
+      <div className="flex items-center gap-4 bg-card rounded-card p-4 mb-4">
+        <div ref={qrWrap} className="p-2 bg-white rounded-field shrink-0">
+          {referralLink ? <QRCodeCanvas value={referralLink} size={96} marginSize={1} /> : <Skeleton className="w-24 h-24" />}
+        </div>
+        <div className="flex-1 space-y-2">
+          <Button size="md" onClick={share} disabled={!referralLink}>
+            <Icon name="share" size={17} /> Share link
+          </Button>
+          <Button size="md" variant="outline" onClick={saveQr} disabled={!referralLink}>
+            <Icon name="download" size={17} /> Save image
+          </Button>
+        </div>
+      </div>
 
-      <h2 className="font-semibold text-slate-800 mb-2">Your Direct Referrals</h2>
-
-      {isLoading && <p className="text-slate-400 text-sm">Loading...</p>}
-      {!isLoading && data?.directReferrals.length === 0 && (
-        <p className="text-slate-400 text-sm">No qualifying referrals yet</p>
-      )}
-
-      {data?.directReferrals.map((ref) => (
-        <div
-          key={ref._id}
-          className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-2 flex justify-between items-center"
-        >
-          <div>
-            <p className="text-sm font-medium text-slate-800">{ref.fullName}</p>
-            <p className="text-xs text-slate-400">
-              Joined {new Date(ref.createdAt).toLocaleDateString()}
+      <div className="grid grid-cols-3 gap-2 mb-4">
+        {[
+          { label: "Direct invites", value: data?.directReferralCount },
+          { label: "Team size", value: data?.totalTeamSize },
+          { label: "Total rewards", value: data ? `${fmtAmount(data.totalReferralEarnings ?? 0)}` : undefined, unit: "USDT" },
+        ].map((s) => (
+          <div key={s.label} className="bg-card rounded-card px-3 py-3">
+            {isLoading ? (
+              <Skeleton className="h-6 w-12" />
+            ) : (
+              <p className="num text-[18px] font-bold text-ink leading-6">{s.value ?? 0}</p>
+            )}
+            <p className="text-[11px] text-ink-2 mt-0.5">
+              {s.label}
+              {s.unit ? ` (${s.unit})` : ""}
             </p>
           </div>
-          <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-green-50 text-green-600 capitalize">
-            {ref.kycStatus === "none" ? "Not Verified" : ref.kycStatus}
-          </span>
+        ))}
+      </div>
+
+      <div className="bg-primary-tint text-primary rounded-card p-3.5 mb-6 text-[12px] leading-[18px]">
+        When a friend you invite makes their first deposit, you both get a <b>5% bonus</b> on that deposit. Only
+        friends who have deposited count toward your team and level.
+      </div>
+
+      <SectionTitle>Your invites</SectionTitle>
+
+      <ListState
+        isLoading={isLoading}
+        isError={isError && !data}
+        onRetry={() => refetch()}
+        isEmpty={(data?.directReferrals || []).length === 0}
+        empty={{ title: "No qualifying invites yet", description: "Friends appear here after their first deposit." }}
+      >
+        <div className="bg-card rounded-card divide-y divide-line">
+          {data?.directReferrals.map((ref) => {
+            const verified = ref.basicVerificationStatus === "approved";
+            return (
+              <div key={ref._id} className="flex items-center justify-between px-4 py-3">
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-ink truncate">{shortName(ref.fullName)}</p>
+                  <p className="text-[12px] text-ink-2">Joined {fmtDate(ref.createdAt)}</p>
+                </div>
+                <StatusPill tone={verified ? "success" : "neutral"}>{verified ? "Verified" : "Unverified"}</StatusPill>
+              </div>
+            );
+          })}
         </div>
-      ))}
-    </div>
+      </ListState>
+    </Page>
   );
 }

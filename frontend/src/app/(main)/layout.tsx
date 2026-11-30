@@ -6,9 +6,9 @@ import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useAuthStore } from "@/store/authStore";
 import { apiClient } from "@/lib/apiClient";
 import { connectSocket, disconnectSocket } from "@/lib/socket";
-import { HomeIcon, MarketIcon, TradeIcon, AssetsIcon, ProfileIcon } from "@/components/icons";
 import FirstDepositAlert from "@/components/FirstDepositAlert";
-import Link from "next/link";
+import Logo from "@/components/Logo";
+import { BottomNav, isTabRoute, Spinner } from "@/components/ui";
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -77,43 +77,24 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     enabled: checked,
   });
 
-  const navItems = [
-    { href: "/home", label: "Home", icon: HomeIcon },
-    { href: "/market", label: "Quotes", icon: MarketIcon },
-    { href: "/trade", label: "Trade", icon: TradeIcon },
-    { href: "/assets", label: "Assets", icon: AssetsIcon },
-    { href: "/profile", label: "Profile", icon: ProfileIcon },
-  ];
-
   if (!checked) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-slate-400 text-sm">Loading...</p>
+      <div className="h-full flex flex-col items-center justify-center gap-4 bg-white">
+        <Logo size={56} />
+        <Spinner className="text-primary" />
       </div>
     );
   }
 
+  const showNav = isTabRoute(pathname);
+
   return (
-    <div className="pb-20">
-      <main>{children}</main>
+    <div className={`min-h-full flex flex-col ${showNav ? "pb-[calc(env(safe-area-inset-bottom)+72px)]" : ""}`}>
+      <div className="flex-1 flex flex-col">{children}</div>
 
-      <nav className="fixed bottom-0 w-full max-w-[430px] bg-white border-t border-slate-100 flex justify-around py-2.5 shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
-        {navItems.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href;
-          return (
-            <Link key={href} href={href} className="flex flex-col items-center gap-1 px-4 py-1">
-              <Icon active={active} />
-              <span className={`text-xs ${active ? "text-blue-600 font-medium" : "text-slate-400"}`}>
-                {label}
-              </span>
-            </Link>
-          );
-        })}
-      </nav>
+      {showNav && <BottomNav />}
 
-      {me && !me.hasDeposited && !dismissedAlert && (
-        <FirstDepositAlert onDismiss={() => setDismissedAlert(true)} />
-      )}
+      {me && !me.hasDeposited && !dismissedAlert && <FirstDepositAlert onDismiss={() => setDismissedAlert(true)} />}
     </div>
   );
 }

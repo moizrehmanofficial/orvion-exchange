@@ -1,11 +1,26 @@
 "use client";
 
 import { useState, FormEvent } from "react";
-import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
-import { BackIcon, AddressIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { apiErrorMessage } from "@/lib/apiError";
+import { fmtDateTime, truncateMiddle } from "@/lib/format";
+import {
+  Page,
+  HeaderIconButton,
+  Field,
+  Input,
+  CodeInput,
+  Select,
+  Button,
+  Icon,
+  BottomSheet,
+  ConfirmDialog,
+  ListState,
+  StatusPill,
+  Notice,
+  toast,
+} from "@/components/ui";
 
 interface WithdrawalAddress {
   _id: string;
@@ -15,8 +30,13 @@ interface WithdrawalAddress {
   usableAfter: string;
 }
 
+const NETWORKS = [
+  { value: "TRC20", label: "TRC20", sub: "Tron" },
+  { value: "BEP20", label: "BEP20", sub: "BNB Smart Chain" },
+  { value: "ERC20", label: "ERC20", sub: "Ethereum" },
+];
+
 export default function WithdrawalAddressesPage() {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [step, setStep] = useState<"form" | "otp">("form");
@@ -24,153 +44,201 @@ export default function WithdrawalAddressesPage() {
   const [address, setAddress] = useState("");
   const [label, setLabel] = useState("");
   const [otp, setOtp] = useState("");
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<{ address?: string; label?: string; otp?: string }>({});
+  const [toRemove, setToRemove] = useState<WithdrawalAddress | null>(null);
 
-  const { data: addresses } = useQuery<WithdrawalAddress[]>({
+  const { data: addresses, isLoading, isError, refetch } = useQuery<WithdrawalAddress[]>({
     queryKey: ["withdrawalAddresses"],
     queryFn: async () => (await apiClient.get("/security/withdrawal-address")).data,
   });
 
+  const closeForm = () => {
+    setShowForm(false);
+    setStep("form");
+    setOtp("");
+    setErrors({});
+  };
+
   const requestOtp = useMutation({
     mutationFn: () => apiClient.post("/security/withdrawal-address/request-otp", { network, address, label }),
-    onSuccess: () => setStep("otp"),
-    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
+    onSuccess: () => {
+      setStep("otp");
+      toast.success("Code sent to your email");
+    },
+    onError: (err) => toast.error(apiErrorMessage(err, "Something went wrong")),
   });
 
   const verify = useMutation({
     mutationFn: () => apiClient.post("/security/withdrawal-address/verify", { network, address, label, otp }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["withdrawalAddresses"] });
-      setShowForm(false);
-      setStep("form");
+      closeForm();
       setAddress("");
       setLabel("");
-      setOtp("");
+      toast.success("Address added. It can be used after 24 hours.");
     },
-    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
+    onError: (err) => toast.error(apiErrorMessage(err, "Something went wrong")),
   });
 
   const removeAddress = useMutation({
     mutationFn: (id: string) => apiClient.delete(`/security/withdrawal-address/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["withdrawalAddresses"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["withdrawalAddresses"] });
+      setToRemove(null);
+      toast.success("Address removed");
+    },
+    onError: (err) => {
+      setToRemove(null);
+      toast.error(apiErrorMessage(err, "Could not remove the address"));
+    },
   });
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    setError("");
-    if (step === "form") requestOtp.mutate();
-    else verify.mutate();
+    if (step === "form") {
+      const found: typeof errors = {};
+      if (!address.trim()) found.address = "Required";
+      if (!label.trim()) found.label = "Required";
+      setErrors(found);
+      if (Object.keys(found).length === 0) requestOtp.mutate();
+    } else {
+      if (otp.length !== 6) return setErrors({ otp: "Enter the 6-digit code" });
+      verify.mutate();
+    }
+  };
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("Address copied");
+    } catch {
+      toast.error("Could not copy the address");
+    }
   };
 
   return (
-    <div className="p-4">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <button onClick={() => router.back()} className="text-slate-600">
-            <BackIcon />
-          </button>
-          <div className="flex items-center gap-2">
-            <AddressIcon />
-            <h1 className="text-lg font-semibold">Withdrawal Addresses</h1>
-          </div>
-        </div>
-        <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-1 text-blue-600 text-sm font-medium">
-          <PlusIcon /> Add
-        </button>
-      </div>
-
-      {showForm && (
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-4">
-          {error && <div className="bg-red-50 text-red-600 text-sm rounded-lg px-3 py-2 mb-3">{error}</div>}
-
-          {step === "form" ? (
-            <>
-              <label className="text-xs font-medium text-slate-500 mb-1.5 block">Network</label>
-              <select
-                value={network}
-                onChange={(e) => setNetwork(e.target.value)}
-                className="w-full border border-slate-200 rounded-xl px-3 py-2.5 mb-3 text-sm"
-              >
-                <option value="TRC20">TRC20</option>
-                <option value="ERC20">ERC20</option>
-                <option value="BEP20">BEP20</option>
-              </select>
-
-              <label className="text-xs font-medium text-slate-500 mb-1.5 block">Address</label>
-              <input
-                type="text"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                className="w-full border border-slate-200 rounded-xl px-3 py-2.5 mb-3 text-sm"
-                required
-              />
-
-              <label className="text-xs font-medium text-slate-500 mb-1.5 block">Label</label>
-              <input
-                type="text"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="e.g. My Binance Wallet"
-                className="w-full border border-slate-200 rounded-xl px-3 py-2.5 mb-4 text-sm"
-                required
-              />
-
+    <Page
+      title="Address book"
+      backHref="/profile/security"
+      right={<HeaderIconButton icon="plus" label="Add address" onClick={() => setShowForm(true)} />}
+    >
+      <ListState
+        isLoading={isLoading}
+        isError={isError && !addresses}
+        onRetry={() => refetch()}
+        isEmpty={(addresses || []).length === 0}
+        empty={{
+          title: "No addresses yet",
+          description: "Add a wallet address to withdraw to. You can save up to 5.",
+          action: (
+            <Button block={false} onClick={() => setShowForm(true)}>
+              <Icon name="plus" size={18} /> Add address
+            </Button>
+          ),
+        }}
+      >
+        {addresses?.map((addr) => {
+          const locked = new Date(addr.usableAfter) > new Date();
+          return (
+            <div key={addr._id} className="bg-card rounded-card p-4 mb-3">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[15px] font-semibold text-ink truncate">{addr.label}</span>
+                  <StatusPill tone="info">{addr.network}</StatusPill>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setToRemove(addr)}
+                  aria-label={`Remove ${addr.label}`}
+                  className="w-9 h-9 -mr-2 flex items-center justify-center rounded-full text-ink-2 active:bg-white"
+                >
+                  <Icon name="trash" size={18} />
+                </button>
+              </div>
               <button
-                type="submit"
-                disabled={requestOtp.isPending}
-                className="w-full bg-blue-600 text-white text-sm font-medium py-2.5 rounded-xl disabled:opacity-50"
+                type="button"
+                onClick={() => copy(addr.address)}
+                className="w-full flex items-center gap-2 bg-white rounded-field px-3 py-2 text-left"
               >
-                {requestOtp.isPending ? "Sending..." : "Send OTP"}
+                <span className="flex-1 font-mono text-[12px] text-ink break-all">{addr.address}</span>
+                <Icon name="copy" size={16} className="text-primary" />
               </button>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-slate-500 mb-3">Enter the OTP sent to your email to confirm this address.</p>
-              <input
-                type="text"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value)}
-                placeholder="6-digit code"
-                className="w-full border border-slate-200 rounded-xl px-3 py-2.5 mb-4 text-sm"
-                required
-              />
-              <button
-                type="submit"
-                disabled={verify.isPending}
-                className="w-full bg-blue-600 text-white text-sm font-medium py-2.5 rounded-xl disabled:opacity-50"
-              >
-                {verify.isPending ? "Verifying..." : "Confirm Address"}
-              </button>
-            </>
-          )}
-        </form>
-      )}
-
-      {addresses?.length === 0 && !showForm && (
-        <p className="text-slate-400 text-sm">No withdrawal addresses added yet</p>
-      )}
-
-      {addresses?.map((addr) => {
-        const isLocked = new Date(addr.usableAfter) > new Date();
-        return (
-          <div key={addr._id} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-3 flex justify-between items-center">
-            <div>
-              <p className="text-sm font-medium text-slate-800">{addr.label}</p>
-              <p className="text-xs text-slate-400">
-                {addr.network} — {addr.address.slice(0, 10)}...
-              </p>
-              {isLocked && (
-                <p className="text-xs text-orange-500 mt-1">
-                  Available after {new Date(addr.usableAfter).toLocaleString()}
+              {locked && (
+                <p className="text-[12px] text-warning-ink mt-2 flex items-center gap-1">
+                  <Icon name="clock" size={14} /> Usable after <span className="num">{fmtDateTime(addr.usableAfter)}</span>
                 </p>
               )}
             </div>
-            <button onClick={() => removeAddress.mutate(addr._id)} className="text-red-400">
-              <TrashIcon />
-            </button>
-          </div>
-        );
-      })}
-    </div>
+          );
+        })}
+      </ListState>
+
+      <BottomSheet open={showForm} onClose={closeForm} title={step === "form" ? "Add address" : "Confirm address"}>
+        <form onSubmit={handleSubmit} noValidate>
+          {step === "form" ? (
+            <>
+              <Field label="Network">
+                <Select value={network} onChange={setNetwork} options={NETWORKS} title="Select network" />
+              </Field>
+              <Field label="Address" error={errors.address}>
+                <Input
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  placeholder={network === "TRC20" ? "Starts with T" : "Starts with 0x"}
+                  className="font-mono text-[13px]"
+                  autoComplete="off"
+                  error={!!errors.address}
+                />
+              </Field>
+              <Field label="Label" error={errors.label} className="mb-5">
+                <Input
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  placeholder="e.g. My Binance wallet"
+                  maxLength={40}
+                  error={!!errors.label}
+                />
+              </Field>
+              <Button type="submit" loading={requestOtp.isPending}>
+                Send code to email
+              </Button>
+            </>
+          ) : (
+            <>
+              <div className="bg-card rounded-card px-3 py-2.5 mb-4">
+                <p className="text-[12px] text-ink-2">
+                  {label} · {network}
+                </p>
+                <p className="font-mono text-[12px] text-ink break-all mt-0.5">{truncateMiddle(address, 12, 10)}</p>
+              </div>
+              <Field label="Email code" error={errors.otp} className="mb-4">
+                <CodeInput value={otp} onChange={setOtp} error={!!errors.otp} autoFocus />
+              </Field>
+              <Notice tone="warning" className="mb-5">
+                A new address can be used for withdrawals 24 hours after it is added.
+              </Notice>
+              <Button type="submit" loading={verify.isPending}>
+                Confirm address
+              </Button>
+              <Button variant="ghost" className="mt-1" onClick={() => setStep("form")}>
+                Edit details
+              </Button>
+            </>
+          )}
+        </form>
+      </BottomSheet>
+
+      <ConfirmDialog
+        open={!!toRemove}
+        onClose={() => setToRemove(null)}
+        onConfirm={() => toRemove && removeAddress.mutate(toRemove._id)}
+        loading={removeAddress.isPending}
+        tone="danger"
+        icon="trash"
+        title="Remove this address?"
+        message={toRemove ? `${toRemove.label} (${toRemove.network}) will be removed from your address book.` : undefined}
+        confirmLabel="Remove"
+      />
+    </Page>
   );
 }

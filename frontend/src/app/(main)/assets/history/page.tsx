@@ -1,61 +1,113 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
-import { BackIcon } from "@/components/icons";
+import { fmtAmount, fmtDateTime } from "@/lib/format";
+import { Page, InfoRow, StatusPill, FilterPills, ListState, Button, PillTone } from "@/components/ui";
 
 interface Deposit {
   _id: string;
   amount: number;
   status: string;
+  network?: string;
+  note?: string;
   createdAt: string;
 }
 
-export default function DepositHistoryPage() {
-  const router = useRouter();
+const PAGE_SIZE = 10;
 
-  const { data: deposits, isLoading } = useQuery<Deposit[]>({
+const statusOf = (d: Deposit): { label: string; tone: PillTone } => {
+  switch (d.status) {
+    case "approved":
+      return { label: "Confirmed", tone: "success" };
+    case "completed":
+      return { label: "Credited", tone: "success" };
+    case "pending":
+      return { label: "Pending", tone: "warning" };
+    case "underpaid":
+      return { label: "Under review", tone: "warning" };
+    case "rejected":
+      if (d.note?.includes("Cancelled by user")) return { label: "Cancelled", tone: "neutral" };
+      if (d.note?.includes("Expired")) return { label: "Expired", tone: "neutral" };
+      return { label: "Failed", tone: "danger" };
+    default:
+      return { label: d.status, tone: "neutral" };
+  }
+};
+
+/** Bonus rows have no network: show what they are instead */
+const typeOf = (d: Deposit) => {
+  if (d.note?.startsWith("Welcome bonus")) return "Welcome bonus";
+  if (d.note?.startsWith("Referral bonus")) return "Referral bonus";
+  return d.network ? `Deposit · ${d.network}` : "Deposit";
+};
+
+const FILTERS = [
+  { key: "all", label: "All" },
+  { key: "pending", label: "Pending" },
+  { key: "done", label: "Confirmed" },
+];
+
+export default function DepositRecordsPage() {
+  const [filter, setFilter] = useState("all");
+  const [visible, setVisible] = useState(PAGE_SIZE);
+
+  const { data, isLoading, isError, refetch } = useQuery<Deposit[]>({
     queryKey: ["myDeposits"],
     queryFn: async () => (await apiClient.get("/deposit")).data,
     refetchInterval: 10000,
   });
 
-  const statusStyle = (status: string) => {
-    const styles: Record<string, string> = {
-      approved: "bg-green-50 text-green-600",
-      completed: "bg-green-50 text-green-600",
-      pending: "bg-orange-50 text-orange-600",
-      rejected: "bg-red-50 text-red-600",
-    };
-    return styles[status] || "bg-slate-100 text-slate-400";
-  };
+  const list = (data || []).filter((d) =>
+    filter === "all"
+      ? true
+      : filter === "pending"
+        ? d.status === "pending" || d.status === "underpaid"
+        : d.status === "approved" || d.status === "completed"
+  );
 
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-3 mb-6">
-        <button onClick={() => router.back()} className="text-slate-600">
-          <BackIcon />
-        </button>
-        <h1 className="text-lg font-semibold">Deposit History</h1>
+    <Page title="Deposit records" backHref="/assets">
+      <div className="mb-4">
+        <FilterPills
+          options={FILTERS}
+          active={filter}
+          onChange={(k) => {
+            setFilter(k);
+            setVisible(PAGE_SIZE);
+          }}
+        />
       </div>
 
-      {isLoading && <p className="text-slate-400 text-sm">Loading...</p>}
-      {!isLoading && deposits?.length === 0 && (
-        <p className="text-slate-400 text-sm">No deposits yet</p>
-      )}
-
-      {deposits?.map((d) => (
-        <div key={d._id} className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-3">
-          <div className="flex justify-between items-start mb-1">
-            <p className="text-lg font-bold text-slate-900">${d.amount.toFixed(2)}</p>
-            <span className={`text-xs font-medium px-2.5 py-1 rounded-full capitalize ${statusStyle(d.status)}`}>
-              {d.status === "pending" ? "Waiting" : d.status}
-            </span>
-          </div>
-          <p className="text-xs text-slate-400">{new Date(d.createdAt).toLocaleString()}</p>
-        </div>
-      ))}
-    </div>
+      <ListState
+        isLoading={isLoading}
+        isError={isError && !data}
+        onRetry={() => refetch()}
+        isEmpty={list.length === 0}
+        empty={{ title: "No deposits yet", description: "Your deposits and bonuses will appear here." }}
+      >
+        {list.slice(0, visible).map((d) => {
+          const s = statusOf(d);
+          return (
+            <div key={d._id} className="bg-card rounded-card p-4 mb-3">
+              <div className="flex items-center justify-between mb-1.5">
+                <p className="num text-[18px] font-bold text-ink">
+                  +{fmtAmount(d.amount)} <span className="text-[13px] font-medium text-ink-2">USDT</span>
+                </p>
+                <StatusPill tone={s.tone}>{s.label}</StatusPill>
+              </div>
+              <InfoRow label="Type" value={typeOf(d)} />
+              <InfoRow label="Time" value={fmtDateTime(d.createdAt)} />
+            </div>
+          );
+        })}
+        {visible < list.length && (
+          <Button variant="secondary" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
+            Load more
+          </Button>
+        )}
+      </ListState>
+    </Page>
   );
 }

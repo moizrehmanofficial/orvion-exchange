@@ -23,7 +23,7 @@ const clampRatio = (r: number) => Math.min(MAX_RATIO, Math.max(MIN_RATIO, r));
 // a blurred copy of the same image fills the empty sides.
 function BannerImage({ banner, onRatio }: { banner: Banner; onRatio: (r: number) => void }) {
   return (
-    <div className="relative w-full h-full overflow-hidden bg-slate-100">
+    <div className="relative w-full h-full overflow-hidden bg-card">
       <img
         src={banner.imageUrl}
         alt=""
@@ -92,7 +92,7 @@ function AutoBannerSlider({ banners }: { banners: Banner[] }) {
   const handleClick = (link?: string) => {
     // If the user dragged (even if a click also fires), do not open the link
     if (Math.abs(dragOffset) > 5) return;
-    if (link) window.open(link, "_blank");
+    if (link) window.open(link, "_blank", "noopener,noreferrer");
   };
 
 
@@ -100,7 +100,7 @@ function AutoBannerSlider({ banners }: { banners: Banner[] }) {
     <div>
       <div
         ref={containerRef}
-        className="relative w-full rounded-2xl overflow-hidden shadow-sm select-none touch-pan-y transition-[aspect-ratio] duration-300"
+        className="relative w-full rounded-card overflow-hidden select-none touch-pan-y transition-[aspect-ratio] duration-300"
         style={{ aspectRatio: activeRatio }}
         onTouchStart={(e: TouchEvent) => handleStart(e.touches[0].clientX)}
         onTouchMove={(e: TouchEvent) => handleMove(e.touches[0].clientX)}
@@ -137,7 +137,7 @@ function AutoBannerSlider({ banners }: { banners: Banner[] }) {
               key={i}
               onClick={() => setIndex(i)}
               className={`h-1.5 rounded-full transition-all duration-300 ${
-                i === index ? "w-4 bg-blue-600" : "w-1.5 bg-slate-200"
+                i === index ? "w-4 bg-primary" : "w-1.5 bg-ink-3/50"
               }`}
             />
           ))}
@@ -160,11 +160,11 @@ export default function BannerCarousel() {
   if (!fixedBanner && autoBanners.length === 0) return null;
 
   return (
-    <div className="mb-5">
+    <div className="mb-4">
       {fixedBanner && (
         <button
-          onClick={() => fixedBanner.link && window.open(fixedBanner.link, "_blank")}
-          className="w-full rounded-2xl overflow-hidden shadow-sm mb-3 block animate-[fadeIn_0.4s_ease-out]"
+          onClick={() => fixedBanner.link && window.open(fixedBanner.link, "_blank", "noopener,noreferrer")}
+          className="w-full rounded-card overflow-hidden mb-3 block animate-[fadeIn_0.4s_ease-out]"
         >
           <div style={{ aspectRatio: clampRatio(fixedRatio) }}>
             <BannerImage banner={fixedBanner} onRatio={setFixedRatio} />

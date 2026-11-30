@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { ArrowDownIcon } from "@/components/icons";
+import { Button, Icon } from "@/components/ui";
 
 export default function FirstDepositAlert({ onDismiss }: { onDismiss: () => void }) {
   const router = useRouter();
@@ -12,28 +12,25 @@ export default function FirstDepositAlert({ onDismiss }: { onDismiss: () => void
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-      <div className="w-full max-w-[380px] bg-gradient-to-br from-blue-600 to-indigo-600 rounded-3xl p-7 text-center text-white relative overflow-hidden">
-        <div className="w-16 h-16 bg-white/20 backdrop-blur rounded-2xl flex items-center justify-center mx-auto mb-4">
-          <ArrowDownIcon />
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-6" role="dialog" aria-modal="true">
+      <div className="absolute inset-0 bg-black/50 animate-fade-in" onClick={onDismiss} />
+      <div className="relative w-full max-w-[340px] rounded-sheet overflow-hidden bg-white animate-pop-in">
+        <div className="bg-gradient-to-br from-primary to-primary-soft px-6 pt-7 pb-6 text-center text-white">
+          <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center">
+            <Icon name="gift" size={28} />
+          </div>
+          <h2 className="text-lg font-semibold">Get a 5% welcome bonus</h2>
+          <p className="text-[13px] text-white/85 mt-1">On your first deposit of $50 or more</p>
         </div>
-        <h2 className="text-xl font-bold mb-2">Get a 5% Welcome Bonus! 🎉</h2>
-        <p className="text-sm text-blue-100 mb-4">
-          Make your first deposit of $50 or more and get a{" "}
-          <span className="font-semibold text-white">5% bonus</span> on it, and so does whoever referred you!
-        </p>
-        <div className="bg-white/10 rounded-xl p-3 mb-5 text-xs text-blue-100">
-          Any amount from $50 qualifies. The bonus is 5% of your first deposit.
+        <div className="p-5">
+          <p className="text-[13px] text-ink-2 text-center leading-5 mb-5">
+            The bonus is 5% of your first deposit. Whoever referred you earns 5% too.
+          </p>
+          <Button onClick={handleDeposit}>Deposit now</Button>
+          <Button variant="ghost" className="mt-1" onClick={onDismiss}>
+            Maybe later
+          </Button>
         </div>
-        <button
-          onClick={handleDeposit}
-          className="w-full bg-white text-blue-600 font-semibold py-3 rounded-xl mb-2"
-        >
-          Deposit Now
-        </button>
-        <button onClick={onDismiss} className="w-full text-blue-100 text-sm py-2">
-          Maybe Later
-        </button>
       </div>
     </div>
   );

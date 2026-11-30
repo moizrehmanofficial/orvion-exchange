@@ -4,8 +4,9 @@ import { useState, FormEvent, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/apiClient";
-import { BackIcon } from "@/components/icons";
 import { apiErrorMessage } from "@/lib/apiError";
+import { fmtAmount } from "@/lib/format";
+import { Page, Field, AmountInput, Select, Button, Icon, Notice, InfoRow, CoinIcon, toast } from "@/components/ui";
 
 interface WalletData {
   fundingBalance: number;
@@ -13,14 +14,16 @@ interface WalletData {
   pendingVolumeRemaining: number;
 }
 
+type Direction = "funding_to_trading" | "trading_to_funding";
+
+const WALLET_NAMES = { funding: "Funding wallet", trading: "Trading wallet" };
+
 export default function TransferPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState("");
-  const [direction, setDirection] = useState<"funding_to_trading" | "trading_to_funding">(
-    "funding_to_trading"
-  );
-  const [error, setError] = useState("");
+  const [direction, setDirection] = useState<Direction>("funding_to_trading");
+  const [spin, setSpin] = useState(0);
 
   const { data: wallet } = useQuery<WalletData>({
     queryKey: ["wallet"],
@@ -31,161 +34,121 @@ export default function TransferPage() {
     mutationFn: () => apiClient.post("/wallet/transfer", { amount: parseFloat(amount), direction }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["wallet"] });
+      toast.success("Transfer successful");
       router.push("/assets");
     },
-    onError: (err) => setError(apiErrorMessage(err, "Something went wrong")),
+    onError: (err) => toast.error(apiErrorMessage(err, "Something went wrong")),
   });
+
+  const from = direction === "funding_to_trading" ? "funding" : "trading";
+  const to = from === "funding" ? "trading" : "funding";
+  const availableBalance = from === "funding" ? wallet?.fundingBalance || 0 : wallet?.tradingBalance || 0;
+  const hasPendingVolume = (wallet?.pendingVolumeRemaining || 0) > 0;
+  const num = parseFloat(amount) || 0;
+  const overBalance = num > availableBalance;
+  const valid = num > 0 && !overBalance;
+
+  const swap = () => {
+    setDirection(direction === "funding_to_trading" ? "trading_to_funding" : "funding_to_trading");
+    setAmount("");
+    setSpin((s) => s + 180);
+  };
+
+  // floor: rounding up used to make the amount larger than the balance
+  const handleMax = () => setAmount((Math.floor(availableBalance * 100) / 100).toFixed(2));
+
+  // Live preview of the fee and the amount received
+  const preview = useMemo(() => {
+    if (!num) return null;
+    if (direction === "funding_to_trading") return { fee: 0, netAmount: num };
+    const fee = hasPendingVolume ? num * 0.25 : 0;
+    return { fee, netAmount: num - fee };
+  }, [num, direction, hasPendingVolume]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    setError("");
-    mutation.mutate();
+    if (valid) mutation.mutate();
   };
 
-  const availableBalance =
-    direction === "funding_to_trading" ? wallet?.fundingBalance || 0 : wallet?.tradingBalance || 0;
-
-  const hasPendingVolume = (wallet?.pendingVolumeRemaining || 0) > 0;
-
-  const handleMax = () => {
-    // floor: rounding up used to make the amount larger than the balance
-    setAmount((Math.floor(availableBalance * 100) / 100).toFixed(2));
-  };
-
-  // Live preview: as soon as an amount is typed, show the fee and the amount received
-  const preview = useMemo(() => {
-    const numAmount = parseFloat(amount);
-    if (!numAmount || numAmount <= 0) return null;
-
-    if (direction === "funding_to_trading") {
-      return { fee: 0, netAmount: numAmount };
-    }
-
-    const fee = hasPendingVolume ? numAmount * 0.25 : 0;
-    const netAmount = numAmount - fee;
-    return { fee, netAmount };
-  }, [amount, direction, hasPendingVolume]);
+  const walletRow = (key: "funding" | "trading", label: string, icon: string) => (
+    <div className="flex items-center gap-3 h-14">
+      <span className="w-12 text-[12px] text-ink-2">{label}</span>
+      <Icon name={icon} size={18} className={label === "From" ? "text-danger" : "text-success"} />
+      <span className="flex-1 text-[15px] font-medium text-ink">{WALLET_NAMES[key]}</span>
+    </div>
+  );
 
   return (
-    <div className="p-4">
-      <div className="flex items-center gap-3 mb-6">
-        <button onClick={() => router.back()} className="text-slate-600">
-          <BackIcon />
-        </button>
-        <h1 className="text-lg font-semibold">Transfer</h1>
-      </div>
-
-      <form onSubmit={handleSubmit}>
-        {error && (
-          <div className="bg-red-50 text-red-600 text-sm rounded-lg px-3 py-2.5 mb-4">{error}</div>
-        )}
-
-        <div className="flex bg-slate-100 rounded-xl p-1 mb-4">
-          <button
-            type="button"
-            onClick={() => {
-              setDirection("funding_to_trading");
-              setAmount("");
-            }}
-            className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${
-              direction === "funding_to_trading" ? "bg-white shadow-sm" : "text-slate-500"
-            }`}
-          >
-            Funding → Trading
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setDirection("trading_to_funding");
-              setAmount("");
-            }}
-            className={`flex-1 py-2 rounded-lg text-sm font-medium transition ${
-              direction === "trading_to_funding" ? "bg-white shadow-sm" : "text-slate-500"
-            }`}
-          >
-            Trading → Funding
-          </button>
-        </div>
-
-        {/* Available balance card: always visible, changes with the direction */}
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-4">
-          <p className="text-xs text-slate-400 mb-1">
-            {direction === "funding_to_trading" ? "Funding Wallet Balance" : "Trading Wallet Balance"}
-          </p>
-          <p className="text-2xl font-bold text-slate-900">${availableBalance.toFixed(2)}</p>
-        </div>
-
-        {/* Pending volume: always shown prominently whenever it is > 0, in both directions */}
-        {hasPendingVolume && (
-          <div className="bg-orange-50 rounded-xl p-4 mb-4">
-            <p className="text-xs text-orange-700 font-medium mb-1">
-              Pending Volume: ${wallet?.pendingVolumeRemaining.toFixed(2)}
-            </p>
-            <p className="text-xs text-orange-700">
-              A 25% platform fee applies on Trading → Funding transfers until this pending volume is
-              cleared by trade profits.
-            </p>
-          </div>
-        )}
-
-        <label className="text-xs font-medium text-slate-500 mb-1.5 block">Amount (USD)</label>
-        <div className="relative mb-2">
-          <input
-            type="number"
-            min="0.01"
-            max={availableBalance}
-            step="0.01"
-            placeholder="0.00"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className="w-full border border-slate-200 rounded-xl px-3.5 py-3 pr-16 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100"
-            required
+    <Page title="Transfer" backHref="/assets">
+      <form onSubmit={handleSubmit} noValidate>
+        <Field label="Coin">
+          <Select
+            value="USDT"
+            onChange={() => {}}
+            options={[{ value: "USDT", label: "USDT", icon: <CoinIcon symbol="USDT" size={24} /> }]}
           />
+        </Field>
+
+        <div className="relative bg-card rounded-card px-4 mb-4">
+          {walletRow(from, "From", "arrow-down")}
+          <div className="h-px bg-line mr-14" />
+          {walletRow(to, "To", "arrow-up")}
           <button
             type="button"
-            onClick={handleMax}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-blue-600 text-xs font-semibold bg-blue-50 px-2.5 py-1.5 rounded-lg"
+            onClick={swap}
+            aria-label="Swap wallets"
+            className="absolute right-3 top-1/2 w-10 h-10 rounded-full bg-primary text-white flex items-center justify-center shadow-[0_4px_12px_rgba(22,119,255,0.35)] transition-transform duration-300"
+            style={{ transform: `translateY(-50%) rotate(${spin}deg)` }}
           >
-            MAX
+            <Icon name="swap" size={20} />
           </button>
         </div>
-        <p className="text-xs text-slate-400 mb-4">
-          Available: ${availableBalance.toFixed(2)}
+
+        <Field
+          label="Amount"
+          error={overBalance ? "Insufficient balance" : undefined}
+          hint={
+            availableBalance <= 0 && wallet ? (
+              <span className="text-warning-ink">No balance in this wallet</span>
+            ) : undefined
+          }
+          className="mb-2"
+        >
+          <AmountInput value={amount} onChange={setAmount} onMax={handleMax} error={overBalance} />
+        </Field>
+        <p className="text-[12px] text-ink-2 mb-4 num">
+          Available: <span className="text-ink font-medium">{fmtAmount(availableBalance)} USDT</span>
         </p>
 
-        {/* Live fee/receive preview: only when an amount is typed, the direction is Trading→Funding and there is pending volume */}
+        {hasPendingVolume && (
+          <Notice tone="warning" title={`Pending volume: ${fmtAmount(wallet?.pendingVolumeRemaining)} USDT`} className="mb-4">
+            A 25% platform fee applies on Trading → Funding transfers until this pending volume is cleared by trade profits.
+          </Notice>
+        )}
+
         {preview && direction === "trading_to_funding" && (
-          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 mb-4">
-            <div className="flex justify-between text-sm py-1">
-              <span className="text-slate-400">Transfer Amount</span>
-              <span className="font-medium text-slate-800">${parseFloat(amount).toFixed(2)}</span>
-            </div>
-            {hasPendingVolume ? (
-              <div className="flex justify-between text-sm py-1">
-                <span className="text-slate-400">Platform Fee (25%)</span>
-                <span className="font-medium text-red-500">-${preview.fee.toFixed(2)}</span>
-              </div>
-            ) : (
-              <div className="flex justify-between text-sm py-1">
-                <span className="text-slate-400">Platform Fee</span>
-                <span className="font-medium text-green-600">$0.00 (no pending volume)</span>
-              </div>
-            )}
-            <div className="flex justify-between text-sm py-1.5 border-t border-slate-100 mt-1 pt-2">
-              <span className="text-slate-600 font-medium">You Will Receive</span>
-              <span className="font-semibold text-blue-600">${preview.netAmount.toFixed(2)}</span>
+          <div className="bg-card rounded-card px-4 py-2 mb-4">
+            <InfoRow label="Transfer amount" value={`${fmtAmount(num)} USDT`} />
+            <InfoRow
+              label={hasPendingVolume ? "Platform fee (25%)" : "Platform fee"}
+              value={hasPendingVolume ? `-${fmtAmount(preview.fee)} USDT` : "0.00 USDT"}
+              valueClassName={hasPendingVolume ? "text-danger" : "text-success"}
+            />
+            <div className="border-t border-line mt-1 pt-1">
+              <InfoRow label="You will receive" value={`${fmtAmount(preview.netAmount)} USDT`} valueClassName="text-primary" bold />
             </div>
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={mutation.isPending}
-          className="w-full bg-blue-600 hover:bg-blue-700 transition text-white font-medium py-3.5 rounded-xl disabled:opacity-50"
-        >
+        <Button type="submit" disabled={!valid} loading={mutation.isPending}>
           {mutation.isPending ? "Transferring..." : "Transfer"}
-        </button>
+        </Button>
+
+        <p className="text-[12px] text-ink-2 text-center mt-3">
+          Transfers between your own wallets are instant.
+          {direction === "funding_to_trading" ? " Funding → Trading is free." : ""}
+        </p>
       </form>
-    </div>
+    </Page>
   );
 }

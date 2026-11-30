@@ -1,40 +1,116 @@
 @import "tailwindcss";
 
-:root {
-  --font-sans: var(--font-inter), system-ui, sans-serif;
-}
+/* Design tokens for the user app. Utilities: bg-primary, text-ink-2, rounded-card, ... */
+@theme {
+  --color-primary: #1677ff;
+  --color-primary-hover: #0e5fd8;
+  --color-primary-tint: #e8f1ff;
+  --color-primary-soft: #4c9bff;
 
-body {
-  font-family: var(--font-sans);
-}
+  --color-success: #22b573;
+  --color-success-tint: #e7f7ef;
+  --color-danger: #f04a4a;
+  --color-danger-tint: #fdecec;
+  --color-warning: #ffc53d;
+  --color-warning-tint: #fff6dc;
+  --color-warning-ink: #9a6700;
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  --color-page: #f5f7fa;
+  --color-card: #f2f4f7;
+  --color-line: #e9ecf1;
+  --color-ink: #1a1a1a;
+  --color-ink-2: #8a8f99;
+  --color-ink-3: #b5bac3;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  --radius-card: 12px;
+  --radius-field: 8px;
+  --radius-sheet: 16px;
+
+  --animate-sheet-up: sheet-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-fade-in: fade-in 0.18s ease-out;
+  --animate-pop-in: pop-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-toast-in: toast-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes sheet-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes pop-in {
+    from { opacity: 0; transform: scale(0.94); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(-12px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  color: #1a1a1a;
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* Hide the scrollbar across the app; scrolling keeps working,
-   only the visible track/thumb is hidden, on every page */
+/* Numbers line up in columns everywhere they matter */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Legacy components inside the user app (avatar picker, image dropzone, tab bar)
+   pick up the new palette without touching their markup. Scoped to .ox so the
+   admin panel keeps its own look. */
+.ox {
+  --color-blue-50: #e8f1ff;
+  --color-blue-100: #d6e6ff;
+  --color-blue-500: #4c9bff;
+  --color-blue-600: #1677ff;
+  --color-blue-700: #0e5fd8;
+  --color-green-50: #e7f7ef;
+  --color-green-500: #22b573;
+  --color-green-600: #22b573;
+  --color-red-50: #fdecec;
+  --color-red-500: #f04a4a;
+  --color-red-600: #f04a4a;
+  --color-slate-50: #f5f7fa;
+  --color-slate-100: #f2f4f7;
+  --color-slate-200: #e9ecf1;
+  --color-slate-300: #b5bac3;
+  --color-slate-400: #8a8f99;
+  --color-slate-500: #8a8f99;
+  --color-slate-700: #1a1a1a;
+  --color-slate-800: #1a1a1a;
+  --color-slate-900: #1a1a1a;
+}
+
+/* Price flash on live updates */
+@keyframes flash-up {
+  from { background-color: rgba(34, 181, 115, 0.18); }
+  to { background-color: transparent; }
+}
+@keyframes flash-down {
+  from { background-color: rgba(240, 74, 74, 0.18); }
+  to { background-color: transparent; }
+}
+.flash-up { animation: flash-up 0.8s ease-out; }
+.flash-down { animation: flash-down 0.8s ease-out; }
+
+/* Announcement marquee */
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.marquee-track {
+  display: inline-flex;
+  animation: marquee 22s linear infinite;
+}
+
+/* Hide the scrollbar across the app; scrolling keeps working */
 html,
 body,
 * {
