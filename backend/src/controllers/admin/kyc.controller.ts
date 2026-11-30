@@ -3,19 +3,22 @@ import { User } from "../../models/user.model";
 import { logAdminAction } from "../../utils/logAdminAction";
 import { notify } from "../../utils/notify";
 import { getSignedR2Url } from "../../services/r2.service";
-import { prefixRegex } from "../../utils/searchHelpers";
+import { prefixRegex, containsRegex, toSearchText } from "../../utils/searchHelpers";
 import { emitToUser } from "../../services/socket.service";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
-const buildSearchFilter = (search: string) => ({
-  $or: [
-    { uid: prefixRegex(search) },
-    { fullName: { $regex: search, $options: "i" } },
-    { username: { $regex: search, $options: "i" } },
-    { email: { $regex: search, $options: "i" } },
-    { phone: { $regex: search, $options: "i" } },
-  ],
-});
+const buildSearchFilter = (value: unknown) => {
+  const search = toSearchText(value);
+  return {
+    $or: [
+      { uid: prefixRegex(search) },
+      { fullName: containsRegex(search) },
+      { username: containsRegex(search) },
+      { email: containsRegex(search) },
+      { phone: containsRegex(search) },
+    ],
+  };
+};
 
 export const getPendingBasicKyc = async (req: AuthRequest, res: Response) => {
   const { search } = req.query;

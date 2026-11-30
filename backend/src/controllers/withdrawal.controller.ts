@@ -10,13 +10,14 @@ import { HttpError } from "../utils/httpError";
 import { notifyAdmins } from "../utils/notifyAdmins";
 import { emitToUser } from "../services/socket.service";
 import { captureError } from "../config/sentry";
+import { checkTotpCode } from "../utils/totp";
 import { AuthRequest } from "../middleware/auth.middleware";
 
 const MAX_FUNDING_PASSWORD_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 30;
 
 export const submitWithdrawal = async (req: AuthRequest, res: Response) => {
-  const { amount, withdrawalAddressId, fundingPassword } = req.body;
+  const { amount, withdrawalAddressId, fundingPassword, twoFACode } = req.body;
 
   if (!isValidAmount(amount) || amount < MIN_WITHDRAWAL) {
     return res.status(400).json({ message: `Minimum withdrawal is $${MIN_WITHDRAWAL}` });
@@ -25,9 +26,17 @@ export const submitWithdrawal = async (req: AuthRequest, res: Response) => {
     return res.status(400).json({ message: "withdrawalAddressId and fundingPassword are required" });
   }
 
-  const user = await User.findById(req.userId).select("+fundingPassword");
+  const user = await User.findById(req.userId).select("+fundingPassword +twoFASecret");
   if (!user) return res.status(404).json({ message: "User not found" });
   if (user.isBanned) return res.status(403).json({ message: "Your account is suspended" });
+
+  // After a password reset or funding password change, withdrawals pause for 24 hours.
+  // This protects the user if someone else took over their email or account.
+  if (user.withdrawalsLockedUntil && user.withdrawalsLockedUntil > new Date()) {
+    return res.status(403).json({
+      message: `For your security, withdrawals are paused until ${user.withdrawalsLockedUntil.toUTCString()} after a recent password change.`,
+    });
+  }
 
   if (user.basicVerificationStatus !== "approved" || user.advanceVerificationStatus !== "approved") {
     return res.status(400).json({ message: "Both Basic and Advance verification must be approved before withdrawing" });
@@ -71,6 +80,12 @@ export const submitWithdrawal = async (req: AuthRequest, res: Response) => {
   }
 
   await User.findByIdAndUpdate(user._id, { fundingPasswordFailedAttempts: 0 });
+
+  // Users who turned on 2FA must also confirm every withdrawal with their authenticator code
+  if (user.isTwoFAEnabled && user.twoFASecret) {
+    const codeOk = await checkTotpCode(user._id.toString(), user.twoFASecret, twoFACode);
+    if (!codeOk) return res.status(400).json({ message: "Invalid or already used 2FA code" });
+  }
 
   const address = await WithdrawalAddress.findOne({
     _id: withdrawalAddressId,

@@ -4,9 +4,9 @@ import { Transaction } from "../../models/transaction.model";
 import { Order } from "../../models/order.model";
 import { logAdminAction } from "../../utils/logAdminAction";
 import { isMainAdmin } from "../../middleware/permissions.middleware";
-import { prefixRegex } from "../../utils/searchHelpers";
+import { prefixRegex, containsRegex, toSearchText } from "../../utils/searchHelpers";
 import { isValidSignedAmount } from "../../utils/validation";
-import { emitToUser } from "../../services/socket.service";
+import { emitToUser, disconnectUser } from "../../services/socket.service";
 import { Session } from "../../models/session.model";
 import { AuthRequest } from "../../middleware/auth.middleware";
 import { bumpAncestorReferralCounts } from "../../utils/levels";
@@ -26,13 +26,13 @@ export const getUsers = async (req: AuthRequest, res: Response) => {
   if (!mainAdmin) filter.role = { $ne: "main_admin" };
 
   if (search) {
-    const term = search as string;
+    const term = toSearchText(search);
     filter.$or = [
       { uid: prefixRegex(term) },
-      { fullName: { $regex: term, $options: "i" } },
-      { username: { $regex: term, $options: "i" } },
-      { email: { $regex: term, $options: "i" } },
-      { phone: { $regex: term, $options: "i" } },
+      { fullName: containsRegex(term) },
+      { username: containsRegex(term) },
+      { email: containsRegex(term) },
+      { phone: containsRegex(term) },
       { referralCode: term.toUpperCase() },
     ];
   }
@@ -143,7 +143,10 @@ export const toggleBan = async (req: AuthRequest, res: Response) => {
   await User.updateOne({ _id: user._id }, { $set: { isBanned: nowBanned } });
 
   // Ban hote hi refresh-session khatam
-  if (nowBanned) await Session.deleteMany({ userId: user._id });
+  if (nowBanned) {
+    await Session.deleteMany({ userId: user._id });
+    disconnectUser(id);
+  }
 
   await logAdminAction(req.userId!, nowBanned ? "ban_user" : "unban_user", "User", id);
 
@@ -298,6 +301,7 @@ export const updateUser = async (req: AuthRequest, res: Response) => {
   // Ban ho ya role badla ho, purana session khatam taake naye rights ke saath dobara login ho
   if (user.isBanned || changes.some((c) => c.startsWith("role:"))) {
     await Session.deleteMany({ userId: user._id });
+    disconnectUser(id);
   }
 
   if (changes.length > 0) {
@@ -363,6 +367,7 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
     WebPushSubscription.deleteMany({ userId: id }),
   ]);
   await User.findByIdAndDelete(id);
+  disconnectUser(id);
 
   await logAdminAction(
     req.userId!,

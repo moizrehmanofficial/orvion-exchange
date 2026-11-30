@@ -20,7 +20,15 @@ export default function WithdrawPage() {
   const [addressId, setAddressId] = useState("");
   const [fundingPassword, setFundingPassword] = useState("");
   const [showFundingPassword, setShowFundingPassword] = useState(false);
+  const [twoFACode, setTwoFACode] = useState("");
   const [error, setError] = useState("");
+
+  // Users with 2FA turned on must confirm each withdrawal with their authenticator code
+  const { data: me } = useQuery<{ isTwoFAEnabled: boolean }>({
+    queryKey: ["me"],
+    queryFn: async () => (await apiClient.get("/auth/me")).data,
+  });
+  const needs2FA = !!me?.isTwoFAEnabled;
 
   const { data: addresses, isLoading } = useQuery<WithdrawalAddress[]>({
     queryKey: ["withdrawalAddresses"],
@@ -33,6 +41,7 @@ export default function WithdrawPage() {
         amount: parseFloat(amount),
         withdrawalAddressId: addressId,
         fundingPassword,
+        ...(needs2FA && { twoFACode }),
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["wallet"] });
@@ -109,10 +118,10 @@ export default function WithdrawPage() {
           </select>
 
           <label className="text-xs font-medium text-slate-500 mb-1.5 block">Funding Password</label>
-          <div className="relative mb-6">
+          <div className={`relative ${needs2FA ? "mb-4" : "mb-6"}`}>
             <input
               type={showFundingPassword ? "text" : "password"}
-              placeholder="••••"
+              placeholder="••••••"
               value={fundingPassword}
               onChange={(e) => setFundingPassword(e.target.value)}
               className="w-full border border-slate-200 rounded-xl px-3.5 py-3 pr-11 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100"
@@ -126,6 +135,24 @@ export default function WithdrawPage() {
               {showFundingPassword ? <EyeOffIcon /> : <EyeIcon />}
             </button>
           </div>
+
+          {needs2FA && (
+            <>
+              <label className="text-xs font-medium text-slate-500 mb-1.5 block">2FA Code</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                placeholder="6-digit code from your authenticator app"
+                value={twoFACode}
+                onChange={(e) => setTwoFACode(e.target.value.replace(/\D/g, ""))}
+                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 mb-6 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-blue-100"
+                required
+              />
+            </>
+          )}
 
           <button
             type="submit"

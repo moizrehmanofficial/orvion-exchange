@@ -183,6 +183,8 @@ export const resetPassword = async (req: Request, res: Response) => {
 
   const hashedPassword = await bcrypt.hash(newPassword, 10);
   user.password = hashedPassword;
+  // A reset through email pauses withdrawals for 24 hours, in case the email itself was compromised
+  user.withdrawalsLockedUntil = new Date(Date.now() + 24 * 60 * 60 * 1000);
   await user.save();
 
   await Session.deleteOne({ userId: user._id });
@@ -197,11 +199,11 @@ export const resetPassword = async (req: Request, res: Response) => {
 export const changePassword = async (req: AuthRequest, res: Response) => {
   const { currentPassword, newPassword } = req.body;
 
-  if (!currentPassword || !newPassword) {
+  if (typeof currentPassword !== "string" || typeof newPassword !== "string" || !currentPassword) {
     return res.status(400).json({ message: "currentPassword and newPassword are required" });
   }
-  if (newPassword.length < 8) {
-    return res.status(400).json({ message: "New password must be at least 8 characters" });
+  if (newPassword.length < 8 || newPassword.length > 100) {
+    return res.status(400).json({ message: "New password must be 8-100 characters" });
   }
 
   const user = await User.findById(req.userId).select("+password");

@@ -85,7 +85,8 @@ export default function FundingPasswordPage() {
                 type={showPassword ? "text" : "password"}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="At least 4 characters"
+                placeholder="At least 6 characters"
+                minLength={6}
                 className="w-full border border-slate-200 rounded-xl px-3 py-2.5 pr-10 text-sm"
                 required
               />

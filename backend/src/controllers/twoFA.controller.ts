@@ -5,6 +5,7 @@ import { generateAccessToken, generateRefreshToken } from "../utils/jwt";
 import { Session } from "../models/session.model";
 import { AuthRequest } from "../middleware/auth.middleware";
 import { refreshCookieOptions } from "../utils/cookies";
+import { checkTotpCode } from "../utils/totp";
 
 // epochTolerance: server aur Google Authenticator ke clocks mein chhota sa farq
 // (jo VMs/dev machines mein common hota hai) accommodate karta hai — ±60 second
@@ -59,8 +60,8 @@ export const disableTwoFA = async (req: AuthRequest, res: Response) => {
     return res.status(400).json({ message: "2FA is not enabled" });
   }
 
-  const result = await verify({ token: code, secret: user.twoFASecret, ...VERIFY_OPTIONS });
-  if (!result.valid) return res.status(400).json({ message: "Invalid code" });
+  const codeOk = await checkTotpCode(user._id.toString(), user.twoFASecret, code);
+  if (!codeOk) return res.status(400).json({ message: "Invalid or already used code" });
 
   user.isTwoFAEnabled = false;
   user.twoFASecret = undefined;
@@ -82,8 +83,8 @@ export const verifyLoginTwoFA = async (req: AuthRequest, res: Response) => {
     return res.status(403).json({ message: "Your account has been suspended. Please contact support." });
   }
 
-  const result = await verify({ token: code, secret: user.twoFASecret, ...VERIFY_OPTIONS });
-  if (!result.valid) return res.status(400).json({ message: "Invalid code" });
+  const codeOk = await checkTotpCode(user._id.toString(), user.twoFASecret, code);
+  if (!codeOk) return res.status(400).json({ message: "Invalid or already used code" });
 
   const accessToken = generateAccessToken(user._id.toString());
   const refreshToken = generateRefreshToken(user._id.toString());

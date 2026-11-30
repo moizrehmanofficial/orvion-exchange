@@ -5,18 +5,19 @@ import { runInTransaction } from "../../utils/dbTransaction";
 import { logAdminAction } from "../../utils/logAdminAction";
 import { notify } from "../../utils/notify";
 import { emitToUser } from "../../services/socket.service";
-import { prefixRegex } from "../../utils/searchHelpers";
+import { prefixRegex, containsRegex, toSearchText } from "../../utils/searchHelpers";
 import { HttpError } from "../../utils/httpError";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
-const buildUserFilter = async (search: string) => {
+const buildUserFilter = async (value: unknown) => {
+  const search = toSearchText(value);
   const matchingUsers = await User.find({
     $or: [
       { uid: prefixRegex(search) },
-      { fullName: { $regex: search, $options: "i" } },
-      { username: { $regex: search, $options: "i" } },
-      { email: { $regex: search, $options: "i" } },
-      { phone: { $regex: search, $options: "i" } },
+      { fullName: containsRegex(search) },
+      { username: containsRegex(search) },
+      { email: containsRegex(search) },
+      { phone: containsRegex(search) },
     ],
   }).select("_id");
 

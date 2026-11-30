@@ -4,7 +4,7 @@ import { User } from "../../models/user.model";
 import { notify } from "../../utils/notify";
 import { logAdminAction } from "../../utils/logAdminAction";
 import { creditDeposit } from "../../services/depositCredit.service";
-import { prefixRegex } from "../../utils/searchHelpers";
+import { prefixRegex, containsRegex, toSearchText } from "../../utils/searchHelpers";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
 export const getDepositHistory = async (req: AuthRequest, res: Response) => {
@@ -15,14 +15,14 @@ export const getDepositHistory = async (req: AuthRequest, res: Response) => {
   const filter: any = { type: "deposit" };
 
   if (search) {
-    const term = search as string;
+    const term = toSearchText(search);
     const matchingUsers = await User.find({
       $or: [
         { uid: prefixRegex(term) },
-        { fullName: { $regex: term, $options: "i" } },
-        { username: { $regex: term, $options: "i" } },
-        { email: { $regex: term, $options: "i" } },
-        { phone: { $regex: term, $options: "i" } },
+        { fullName: containsRegex(term) },
+        { username: containsRegex(term) },
+        { email: containsRegex(term) },
+        { phone: containsRegex(term) },
       ],
     }).select("_id");
     filter.userId = { $in: matchingUsers.map((u) => u._id) };

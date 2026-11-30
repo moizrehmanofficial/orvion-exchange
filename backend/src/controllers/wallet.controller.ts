@@ -3,7 +3,7 @@ import { User } from "../models/user.model";
 import { Transaction } from "../models/transaction.model";
 import { runInTransaction } from "../utils/dbTransaction";
 import { emitToUser } from "../services/socket.service";
-import { calculateTransferFee } from "../utils/feeCalculations";
+import { calculateTransferFee, roundMoney } from "../utils/feeCalculations";
 import { isValidAmount } from "../utils/validation";
 import { HttpError } from "../utils/httpError";
 import { AuthRequest } from "../middleware/auth.middleware";
@@ -32,9 +32,9 @@ export const transfer = async (req: AuthRequest, res: Response) => {
 
       const { netAmount } = calculateTransferFee(direction, amount, user.pendingVolumeRemaining);
 
-      user.fundingBalance -= amount;
-      user.tradingBalance += netAmount;
-      user.pendingVolumeRemaining += amount;
+      user.fundingBalance = roundMoney(user.fundingBalance - amount);
+      user.tradingBalance = roundMoney(user.tradingBalance + netAmount);
+      user.pendingVolumeRemaining = roundMoney(user.pendingVolumeRemaining + amount);
 
       await user.save({ session });
       await Transaction.create(
@@ -46,8 +46,8 @@ export const transfer = async (req: AuthRequest, res: Response) => {
 
       const { fee, netAmount } = calculateTransferFee(direction, amount, user.pendingVolumeRemaining);
 
-      user.tradingBalance -= amount;
-      user.fundingBalance += netAmount;
+      user.tradingBalance = roundMoney(user.tradingBalance - amount);
+      user.fundingBalance = roundMoney(user.fundingBalance + netAmount);
 
       await user.save({ session });
       await Transaction.create(

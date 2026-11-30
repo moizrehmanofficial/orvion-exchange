@@ -5,9 +5,9 @@ import { generateOtp, saveOtp, verifyOtp } from "../utils/otp";
 import { sendOtpEmail } from "../services/email.service";
 import { AuthRequest } from "../middleware/auth.middleware";
 
-// Part D mein 6 karne ki salah di thi. Faisla hone par sirf ye number badlo
-// (aur frontend ka "At least 4 characters" wala placeholder bhi).
-const MIN_FUNDING_PASSWORD_LENGTH = 4;
+// Keep this in sync with the "At least 6 characters" placeholder on the frontend
+const MIN_FUNDING_PASSWORD_LENGTH = 6;
+const WITHDRAWAL_LOCK_HOURS = 24;
 const MAX_FUNDING_PASSWORD_LENGTH = 64;
 
 export const requestFundingPasswordOtp = async (req: AuthRequest, res: Response) => {
@@ -39,15 +39,24 @@ export const setFundingPassword = async (req: AuthRequest, res: Response) => {
 
   const hashed = await bcrypt.hash(newPassword, 10);
 
-  // $set/$unset saaf hai: purani lock saaf hoti hai, undefined-handling par bharosa nahi karna
+  // Changing an existing funding password pauses withdrawals for 24 hours (first-time setup does not)
+  const current = await User.findById(req.userId).select("+fundingPassword");
+  const isChange = !!current?.fundingPassword;
+
+  // Use $set/$unset explicitly so the old lockout is always cleared
   await User.findByIdAndUpdate(req.userId, {
     $set: {
       fundingPassword: hashed,
       fundingPasswordSetAt: new Date(),
       fundingPasswordFailedAttempts: 0,
+      ...(isChange && { withdrawalsLockedUntil: new Date(Date.now() + WITHDRAWAL_LOCK_HOURS * 60 * 60 * 1000) }),
     },
     $unset: { fundingPasswordLockedUntil: 1 },
   });
 
-  res.json({ message: "Funding password set successfully" });
+  res.json({
+    message: isChange
+      ? `Funding password changed. For your security, withdrawals are paused for ${WITHDRAWAL_LOCK_HOURS} hours.`
+      : "Funding password set successfully",
+  });
 };
