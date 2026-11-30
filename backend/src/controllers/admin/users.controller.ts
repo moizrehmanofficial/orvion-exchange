@@ -346,6 +346,9 @@ export const deleteUser = async (req: AuthRequest, res: Response) => {
     { $set: { status: "rejected", resolution: "admin_rejected", resolvedBy: req.userId } }
   );
 
+  // Cancel this user's active trades, otherwise the maintenance sweep keeps picking them up every minute
+  await Order.updateMany({ userId: id, status: "active" }, { $set: { status: "cancelled", closedAt: new Date() } });
+
   // Is user ke referrals ka referredBy ghost ID par point na kare
   await User.updateMany({ referredBy: id }, { $unset: { referredBy: 1 } });
 

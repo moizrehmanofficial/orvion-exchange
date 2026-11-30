@@ -14,10 +14,18 @@ import { AuthRequest } from "../middleware/auth.middleware";
 import { refreshCookieOptions, clearRefreshCookieOptions } from "../utils/cookies";
 
 const USERNAME_REGEX = /^[a-z0-9]{3,20}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Accept only a real string email. Objects such as {"$regex": ...} are rejected here
+const cleanEmail = (value: unknown): string | null => {
+  if (typeof value !== "string") return null;
+  const email = value.trim().toLowerCase();
+  return email.length <= 200 && EMAIL_REGEX.test(email) ? email : null;
+};
 
 export const requestRegisterOtp = async (req: Request, res: Response) => {
-  const { email } = req.body;
-  if (!email) return res.status(400).json({ message: "Email is required" });
+  const email = cleanEmail(req.body?.email);
+  if (!email) return res.status(400).json({ message: "Enter a valid email" });
 
   const existing = await User.findOne({ email });
   if (existing) return res.status(400).json({ message: "Email is already registered" });
@@ -30,26 +38,31 @@ export const requestRegisterOtp = async (req: Request, res: Response) => {
 };
 
 export const verifyAndRegister = async (req: Request, res: Response) => {
-  const { email, otp, fullName, username, password, referralCode } = req.body;
+  const { otp, fullName, username, password, referralCode } = req.body;
+  const email = cleanEmail(req.body?.email);
 
-  if (!username || !USERNAME_REGEX.test(username)) {
+  if (!email) return res.status(400).json({ message: "Enter a valid email" });
+  if (typeof username !== "string" || !USERNAME_REGEX.test(username)) {
     return res.status(400).json({
       message: "Username must be 3-20 characters, lowercase letters and numbers only",
     });
   }
-
-  const isValid = await verifyOtp("register", email, otp);
-  if (!isValid) return res.status(400).json({ message: "Invalid or expired OTP" });
-
-  const existingUsername = await User.findOne({ username });
-  if (existingUsername) return res.status(400).json({ message: "Username is already taken" });
-
   if (typeof password !== "string" || password.length < 8 || password.length > 100) {
     return res.status(400).json({ message: "Password must be 8-100 characters" });
   }
   if (typeof fullName !== "string" || !fullName.trim() || fullName.length > 100) {
     return res.status(400).json({ message: "Invalid full name" });
   }
+  if (referralCode !== undefined && referralCode !== null && typeof referralCode !== "string") {
+    return res.status(400).json({ message: "Invalid referral code" });
+  }
+
+  const existingUsername = await User.findOne({ username });
+  if (existingUsername) return res.status(400).json({ message: "Username is already taken" });
+
+  // Check the OTP last, so a validation error above does not waste the user's OTP
+  const isValid = await verifyOtp("register", email, otp);
+  if (!isValid) return res.status(400).json({ message: "Invalid or expired OTP" });
 
   const hashedPassword = await bcrypt.hash(password, 10);
   const newReferralCode = Math.random().toString(36).substring(2, 9).toUpperCase();
@@ -96,7 +109,7 @@ export const verifyAndRegister = async (req: Request, res: Response) => {
 export const login = async (req: Request, res: Response) => {
   const { identifier, password } = req.body;
 
-  if (!identifier || !password) {
+  if (typeof identifier !== "string" || typeof password !== "string" || !identifier || !password) {
     return res.status(400).json({ message: "Email/username and password are required" });
   }
 
@@ -139,8 +152,8 @@ export const login = async (req: Request, res: Response) => {
 };
 
 export const requestPasswordResetOtp = async (req: Request, res: Response) => {
-  const { email } = req.body;
-  if (!email) return res.status(400).json({ message: "Email is required" });
+  const email = cleanEmail(req.body?.email);
+  if (!email) return res.status(400).json({ message: "Enter a valid email" });
 
   const user = await User.findOne({ email });
 
@@ -154,10 +167,12 @@ export const requestPasswordResetOtp = async (req: Request, res: Response) => {
 };
 
 export const resetPassword = async (req: Request, res: Response) => {
-  const { email, otp, newPassword } = req.body;
+  const { otp, newPassword } = req.body;
+  const email = cleanEmail(req.body?.email);
+  if (!email) return res.status(400).json({ message: "Enter a valid email" });
 
-  if (!newPassword || newPassword.length < 8) {
-    return res.status(400).json({ message: "Password must be at least 8 characters" });
+  if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 100) {
+    return res.status(400).json({ message: "Password must be 8-100 characters" });
   }
 
   const isValid = await verifyOtp("password_reset", email, otp);

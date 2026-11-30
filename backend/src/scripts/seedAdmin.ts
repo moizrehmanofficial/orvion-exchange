@@ -7,8 +7,14 @@ import mongoose from "mongoose";
 const run = async () => {
   await connectDB();
 
-  const email = process.env.ADMIN_EMAIL || "admin@copytrade.com";
-  const password = process.env.ADMIN_PASSWORD || "admin1234";
+  const email = process.env.ADMIN_EMAIL;
+  const password = process.env.ADMIN_PASSWORD;
+
+  // No default password: the admin is only created when a strong password is set in .env
+  if (!email || !password || password.length < 12) {
+    console.error("Set ADMIN_EMAIL and ADMIN_PASSWORD (at least 12 characters) in .env");
+    process.exit(1);
+  }
 
   const existing = await User.findOne({ email });
   if (existing) {
