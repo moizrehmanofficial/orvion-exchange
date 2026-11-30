@@ -2,7 +2,7 @@ import { Response } from "express";
 import { Signal } from "../models/signal.model";
 import { Order } from "../models/order.model";
 import { User } from "../models/user.model";
-import { getPrice } from "../services/price.service";
+import { getPrice, SUPPORTED_COINS } from "../services/price.service";
 import { tradeQueue } from "../jobs/queue";
 import { calculateCopyTradeProfit, ESTIMATED_ROI_PERCENT, roundMoney } from "../utils/feeCalculations";
 import { notify } from "../utils/notify";
@@ -11,8 +11,29 @@ import mongoose from "mongoose";
 
 export const createSignal = async (req: AuthRequest, res: Response) => {
   const { title, coin, direction, durationMinutes, visibilityMinutes, description, targetUserIds } = req.body;
-  if (!title || !coin || !durationMinutes) {
-    return res.status(400).json({ message: "title, coin and durationMinutes are required" });
+  const isMinutes = (v: unknown) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 1440;
+
+  if (typeof title !== "string" || !title.trim() || title.length > 80) {
+    return res.status(400).json({ message: "Title must be 1-80 characters" });
+  }
+  if (typeof coin !== "string" || !SUPPORTED_COINS.includes(coin)) {
+    return res.status(400).json({ message: "Unsupported coin" });
+  }
+  if (!isMinutes(durationMinutes)) {
+    return res.status(400).json({ message: "Trade duration must be 1-1440 minutes" });
+  }
+  if (visibilityMinutes !== undefined && !isMinutes(visibilityMinutes)) {
+    return res.status(400).json({ message: "Visibility must be 1-1440 minutes" });
+  }
+  if (description !== undefined && (typeof description !== "string" || description.length > 500)) {
+    return res.status(400).json({ message: "Description must be 500 characters or less" });
+  }
+  if (
+    targetUserIds !== undefined &&
+    (!Array.isArray(targetUserIds) ||
+      !targetUserIds.every((id: unknown) => typeof id === "string" && mongoose.isValidObjectId(id)))
+  ) {
+    return res.status(400).json({ message: "Invalid target users" });
   }
 
   const visibility = visibilityMinutes || 15;
@@ -132,8 +153,8 @@ export const followSignal = async (req: AuthRequest, res: Response) => {
     openedAt: new Date(),
   });
 
-  signal.followerCount = (signal.followerCount || 0) + 1;
-  await signal.save();
+  // $inc is atomic, so the count stays correct even when many users follow at once
+  await Signal.updateOne({ _id: signal._id }, { $inc: { followerCount: 1 } });
 
   await tradeQueue.add(
     "complete-trade",

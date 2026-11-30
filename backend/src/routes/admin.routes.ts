@@ -41,7 +41,7 @@ import { createAdmin, getAdmins, revokeAdmin } from "../controllers/admin/create
 import { getRevenue, resetRevenue } from "../controllers/admin/revenue.controller";
 import { getLevelCounts, getLevelAchievements } from "../controllers/admin/levels.controller";
 import { getAvatarSales, resetAvatarRevenue } from "../controllers/admin/avatarSales.controller";
-import { getDashboardStats, getCashflow } from "../controllers/admin/dashboard.controller";
+import { getDashboardStats, getCashflow, bumpDashboard } from "../controllers/admin/dashboard.controller";
 
 import { getAllBannersAdmin, uploadBanner, toggleBannerActive, deleteBanner } from "../controllers/admin/banner.controller";
 import multer from "multer";
@@ -58,6 +58,16 @@ const uploadBannerImage = multer({
 const router = Router();
 
 router.use(protect, requireAdmin);
+
+// Any successful admin action (approve, reject, edit, delete) invalidates the dashboard cache
+router.use((req, res, next) => {
+  if (req.method !== "GET") {
+    res.on("finish", () => {
+      if (res.statusCode < 400) bumpDashboard();
+    });
+  }
+  next();
+});
 
 // Sub Admin + Main Admin
 router.get("/users", getUsers);

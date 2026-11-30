@@ -4,7 +4,7 @@ import { Transaction } from "../models/transaction.model";
 import { runInTransaction } from "../utils/dbTransaction";
 import { notify } from "../utils/notify";
 import { emitToUser } from "../services/socket.service";
-import { calculateNewPendingVolume } from "../utils/feeCalculations";
+import { calculateNewPendingVolume, roundMoney } from "../utils/feeCalculations";
 
 export const completeTrade = async (orderId: string) => {
   let updatedUserId: string | null = null;
@@ -16,12 +16,17 @@ export const completeTrade = async (orderId: string) => {
     if (!order || order.status !== "active") return;
 
     const user = await User.findById(order.userId).session(session);
-    if (!user) return;
+    if (!user) {
+      // The user was deleted: close the order so the sweep does not pick it up again
+      order.status = "cancelled";
+      order.closedAt = new Date();
+      await order.save({ session });
+      return;
+    }
 
-    user.tradingBalance = (user.tradingBalance || 0) + order.profitAmount;
-    user.pendingVolumeRemaining = calculateNewPendingVolume(
-      user.pendingVolumeRemaining || 0,
-      order.profitAmount
+    user.tradingBalance = roundMoney((user.tradingBalance || 0) + order.profitAmount);
+    user.pendingVolumeRemaining = roundMoney(
+      calculateNewPendingVolume(user.pendingVolumeRemaining || 0, order.profitAmount)
     );
     await user.save({ session });
 

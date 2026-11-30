@@ -20,6 +20,7 @@ export const maintenanceWorker = new Worker(
       status: "active",
       expiresAt: { $lt: new Date(now.getTime() - 30_000) },
     })
+      .sort({ expiresAt: 1 })
       .select("_id")
       .limit(200);
 

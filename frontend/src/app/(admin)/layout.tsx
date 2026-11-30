@@ -124,6 +124,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const nav = [...BASE_NAV, ...(isMainAdmin ? MAIN_NAV : []), SETTINGS_NAV];
   const isDash = pathname === "/admin/dashboard";
 
+  // In Auto mode, follow what is currently on screen (Light from 6 AM to 6 PM)
+  const isLightNow = () => {
+    if (mode !== "auto") return mode === "light";
+    const h = new Date().getHours();
+    return h >= 6 && h < 18;
+  };
+
   return (
     <HaloRoot>
       <Island />
@@ -168,9 +175,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               className="h-icon"
               title="Switch light or dark"
               aria-label="Switch light or dark"
-              onClick={() => setHalo({ mode: mode === "light" ? "dark" : "light" })}
+              onClick={() => setHalo({ mode: isLightNow() ? "dark" : "light" })}
             >
-              <HIcon name={mode === "dark" ? "sun" : "moon"} size={16} />
+              <HIcon name={isLightNow() ? "moon" : "sun"} size={16} />
             </button>
             <button className="h-icon" title="Notifications" aria-label="Notifications" onClick={() => router.push("/admin/notifications")}>
               <HIcon name="bell" size={17} />

@@ -8,22 +8,35 @@ import { AuthRequest } from "../../middleware/auth.middleware";
 
 const STATS_CACHE_SECONDS = 30;
 const FLOW_CACHE_SECONDS = 60;
+const COMPANY_FEE_PERCENT = 0.1;
 
-const startOfToday = () => {
+// Cache version. Every successful admin action (approve, reject, edit) bumps it,
+// which makes the old cache stale so the dashboard shows fresh numbers right away.
+const DASH_VERSION_KEY = "admin:dash:ver";
+const dashVersion = async () => (await redisClient.get(DASH_VERSION_KEY)) || "0";
+export const bumpDashboard = () => {
+  redisClient.incr(DASH_VERSION_KEY).catch(() => {});
+};
+
+// "Today" means the same thing across the whole dashboard: the UTC day (the chart uses it too)
+const startOfTodayUTC = () => {
   const d = new Date();
-  d.setHours(0, 0, 0, 0);
+  d.setUTCHours(0, 0, 0, 0);
   return d;
 };
-const money = (agg: any[]) => Math.round((agg[0]?.total || 0) * 100) / 100;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const money = (agg: any[]) => round2(agg[0]?.total || 0);
+
+const getResetAt = async () => (await RevenueSettings.findOne())?.resetAt || new Date(0);
 
 export const getDashboardStats = async (req: AuthRequest, res: Response) => {
   const mainAdmin = await isMainAdmin(req.userId!);
-  const key = `admin:dash:stats:${mainAdmin ? "main" : "sub"}`;
+  const key = `admin:dash:stats:${await dashVersion()}:${mainAdmin ? "main" : "sub"}`;
 
   const cached = await redisClient.get(key);
   if (cached) return res.json(JSON.parse(cached));
 
-  const today = startOfToday();
+  const today = startOfTodayUTC();
   const userFilter: any = mainAdmin ? {} : { role: { $ne: "main_admin" } };
 
   const [totalUsers, newUsersToday, pendingWithdrawals, processedToday, withdrawnAgg, pendingKyc, kycReviewedToday] =
@@ -32,9 +45,10 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
       User.countDocuments({ ...userFilter, createdAt: { $gte: today } }),
       Transaction.countDocuments({ type: "withdrawal", status: "pending" }),
       Transaction.countDocuments({ type: "withdrawal", status: { $in: ["approved", "rejected"] }, updatedAt: { $gte: today } }),
+      // netAmount = what was actually sent to the user (after the fee)
       Transaction.aggregate([
         { $match: { type: "withdrawal", status: "approved", updatedAt: { $gte: today } } },
-        { $group: { _id: null, total: { $sum: "$amount" } } },
+        { $group: { _id: null, total: { $sum: { $ifNull: ["$netAmount", "$amount"] } } } },
       ]),
       User.countDocuments({ advanceVerificationStatus: "pending" }),
       User.countDocuments({ advanceReviewedAt: { $gte: today } }),
@@ -49,18 +63,33 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
     kyc: { reviewedToday: kycReviewedToday, pending: pendingKyc },
   };
 
-  // Deposits ka data sirf Main Admin ko (poori app ka rule)
+  // Deposit data is for the Main Admin only (app-wide rule)
   if (mainAdmin) {
-    const [byStatus, underpaid] = await Promise.all([
+    const resetAt = await getResetAt();
+    const [byStatus, receivedAgg, underpaid] = await Promise.all([
+      // Ring: how many of today's deposits were confirmed
       Transaction.aggregate([
         { $match: { type: "deposit", provider: "nowpayments", createdAt: { $gte: today } } },
-        { $group: { _id: "$status", count: { $sum: 1 }, total: { $sum: "$amount" } } },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
+      // Card: amount confirmed today, calculated exactly like the chart
+      Transaction.aggregate([
+        {
+          $match: {
+            type: "deposit",
+            provider: "nowpayments",
+            status: "approved",
+            createdAt: { $gt: resetAt },
+            updatedAt: { $gte: today },
+          },
+        },
+        { $group: { _id: null, total: { $sum: { $ifNull: ["$outcomeAmount", "$amount"] } } } },
       ]),
       Transaction.countDocuments({ type: "deposit", status: "underpaid" }),
     ]);
     const approved = byStatus.find((s) => s._id === "approved");
     result.deposits = {
-      amountToday: Math.round((approved?.total || 0) * 100) / 100,
+      amountToday: money(receivedAgg),
       confirmedToday: approved?.count || 0,
       totalToday: byStatus.reduce((n, s) => n + s.count, 0),
       underpaid,
@@ -71,26 +100,22 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
   res.json(result);
 };
 
-const COMPANY_FEE_PERCENT = 0.1;
-
-// Deposits aur withdrawals ka roz ka hisaab (UTC din).
-// Main Admin ko asli numbers, Manager ko company-fee (10%) kata hua deposit.
+// Daily deposits and withdrawals (UTC days).
+// Main Admin sees the real numbers, Managers see deposits after the 10% company fee.
 export const getCashflow = async (req: AuthRequest, res: Response) => {
   const mainAdmin = await isMainAdmin(req.userId!);
   const asked = Number(req.query.range);
   const range = [7, 30, 90].includes(asked) ? asked : 30;
-  const settings = await RevenueSettings.findOne();
-  const resetAt = settings?.resetAt || new Date(0);
-  const key = `admin:dash:flow:${mainAdmin ? "main" : "sub"}:${range}:${resetAt.getTime()}`;
+  const resetAt = await getResetAt();
+  const key = `admin:dash:flow:${await dashVersion()}:${mainAdmin ? "main" : "sub"}:${range}:${resetAt.getTime()}`;
 
   const cached = await redisClient.get(key);
   if (cached) return res.json(JSON.parse(cached));
 
-  const since = new Date();
-  since.setUTCHours(0, 0, 0, 0);
+  const since = startOfTodayUTC();
   since.setUTCDate(since.getUTCDate() - (range - 1));
 
-  // Deposits: Revenue card jaisa hi (outcomeAmount, aur sirf reset ke baad)
+  // Deposits: same as the Revenue card (outcomeAmount, and only after the last reset)
   const depositDaily = Transaction.aggregate([
     {
       $match: {
@@ -109,9 +134,15 @@ export const getCashflow = async (req: AuthRequest, res: Response) => {
     },
   ]);
 
+  // netAmount = what was actually sent to the user (after the fee)
   const withdrawalDaily = Transaction.aggregate([
     { $match: { type: "withdrawal", status: "approved", updatedAt: { $gte: since } } },
-    { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$updatedAt" } }, total: { $sum: "$amount" } } },
+    {
+      $group: {
+        _id: { $dateToString: { format: "%Y-%m-%d", date: "$updatedAt" } },
+        total: { $sum: { $ifNull: ["$netAmount", "$amount"] } },
+      },
+    },
   ]);
 
   const [dep, wd] = await Promise.all([depositDaily, withdrawalDaily]);
@@ -126,10 +157,9 @@ export const getCashflow = async (req: AuthRequest, res: Response) => {
     d.setUTCDate(since.getUTCDate() + i);
     const k = d.toISOString().slice(0, 10);
     labels.push(k);
-    const dep = dMap.get(k) || 0;
-    const shown = mainAdmin ? dep : dep * (1 - COMPANY_FEE_PERCENT);
-    deposits.push(Math.round(shown * 100) / 100);
-    withdrawals.push(Math.round((wMap.get(k) || 0) * 100) / 100);
+    const amount = dMap.get(k) || 0;
+    deposits.push(round2(mainAdmin ? amount : amount * (1 - COMPANY_FEE_PERCENT)));
+    withdrawals.push(round2(wMap.get(k) || 0));
   }
 
   const result = { range, labels, deposits, withdrawals };
