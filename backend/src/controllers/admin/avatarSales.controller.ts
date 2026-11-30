@@ -5,7 +5,7 @@ import { RevenueSettings } from "../../models/revenueSettings.model";
 import { isMainAdmin } from "../../middleware/permissions.middleware";
 import { logAdminAction } from "../../utils/logAdminAction";
 import { getAvatar } from "../../constants/avatars";
-import { prefixRegex } from "../../utils/searchHelpers";
+import { prefixRegex, containsRegex, toSearchText } from "../../utils/searchHelpers";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
 const getAvatarResetAt = async (): Promise<Date> => {
@@ -29,12 +29,12 @@ export const getAvatarSales = async (req: AuthRequest, res: Response) => {
   // History list: poori history, reset se asar nahi
   const filter: any = { type: "avatar_purchase" };
   if (search) {
-    const term = search as string;
+    const term = toSearchText(search);
     const matching = await User.find({
       $or: [
         { uid: prefixRegex(term) },
-        { username: { $regex: term, $options: "i" } },
-        { email: { $regex: term, $options: "i" } },
+        { username: containsRegex(term) },
+        { email: containsRegex(term) },
       ],
     }).select("_id");
     const ids = matching.map((u) => u._id.toString()).filter((id) => !excluded.some((e) => e.toString() === id));

@@ -42,7 +42,7 @@ export const getReferralTree = async (req: AuthRequest, res: Response) => {
   if (!search) return res.status(400).json({ message: "search query is required" });
 
   const rootUser = await User.findOne({
-    $or: [{ email: search as string }, { referralCode: (search as string).toUpperCase() }],
+    $or: [{ email: String(search).toLowerCase() }, { referralCode: String(search).toUpperCase() }],
   });
 
   if (!rootUser) return res.status(404).json({ message: "User not found" });

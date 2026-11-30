@@ -2,6 +2,7 @@ import { Response } from "express";
 import bcrypt from "bcryptjs";
 import { User } from "../../models/user.model";
 import { logAdminAction } from "../../utils/logAdminAction";
+import { disconnectUser } from "../../services/socket.service";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
 const USERNAME_REGEX = /^[a-z0-9]{3,20}$/;
@@ -104,6 +105,8 @@ export const revokeAdmin = async (req: AuthRequest, res: Response) => {
 
   target.role = "user";
   await target.save();
+  // Drop the live connection so this person stops receiving admin events right away
+  disconnectUser(id);
 
   await logAdminAction(req.userId!, "revoke_admin", "User", id, `${target.fullName} demoted to user`);
 

@@ -14,7 +14,15 @@ interface TreeData {
 }
 
 export default function AdminReferralTreePage() {
+  // React requires every hook to run on every render, so they all come before the role check
   const currentUser = useAuthStore((s) => s.user);
+  const [search, setSearch] = useState("");
+  const treeRef = useRef<HTMLDivElement>(null);
+
+  const mutation = useMutation({
+    mutationFn: () => apiClient.get<TreeData>(`/admin/referral-tree?search=${encodeURIComponent(search)}`),
+  });
+
   if (currentUser?.role !== "main_admin") {
     return (
       <div className="p-4">
@@ -22,13 +30,6 @@ export default function AdminReferralTreePage() {
       </div>
     );
   }
-
-  const [search, setSearch] = useState("");
-  const treeRef = useRef<HTMLDivElement>(null);
-
-  const mutation = useMutation({
-    mutationFn: () => apiClient.get<TreeData>(`/admin/referral-tree?search=${encodeURIComponent(search)}`),
-  });
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();

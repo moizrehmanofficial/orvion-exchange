@@ -14,20 +14,27 @@ export const initSocket = (httpServer: HttpServer) => {
   });
 
   // Har connection pe JWT verify karo — bina valid token ke connect hi nahi hone denge
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
     if (!token) return next(new Error("Authentication required"));
 
+    let userId: string;
     try {
-      const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET!) as { userId: string };
-      (socket as any).userId = decoded.userId;
-      next();
+      userId = (jwt.verify(token, process.env.JWT_ACCESS_SECRET!) as { userId: string }).userId;
     } catch {
-      next(new Error("Invalid or expired token"));
+      return next(new Error("Invalid or expired token"));
     }
+
+    // Deleted or banned users cannot open a live connection
+    const user = await User.findById(userId).select("role isBanned").catch(() => null);
+    if (!user || user.isBanned) return next(new Error("Account unavailable"));
+
+    (socket as any).userId = userId;
+    (socket as any).isAdmin = user.role === "main_admin" || user.role === "sub_admin";
+    next();
   });
 
-  io.on("connection", async (socket) => {
+  io.on("connection", (socket) => {
     const userId = (socket as any).userId;
 
     // Har user apne khud ke "room" mein join hota hai — isse humein targeted events
@@ -35,10 +42,7 @@ export const initSocket = (httpServer: HttpServer) => {
     socket.join(`user:${userId}`);
     socket.join("all-users"); // broadcast notifications ke liye
 
-    const user = await User.findById(userId);
-    if (user && (user.role === "main_admin" || user.role === "sub_admin")) {
-      socket.join("admins");
-    }
+    if ((socket as any).isAdmin) socket.join("admins");
 
     console.log(`Socket connected: user ${userId}`);
 
@@ -48,6 +52,13 @@ export const initSocket = (httpServer: HttpServer) => {
   });
 
   return io;
+};
+
+// Closes every live connection of a user (after a ban, delete or role change).
+// The browser reconnects with fresh rights, or is refused if the account is banned.
+export const disconnectUser = (userId: string) => {
+  if (!io) return;
+  io.in(`user:${userId.toString()}`).disconnectSockets(true);
 };
 
 // Sirf ek specific user ko event bhejo
