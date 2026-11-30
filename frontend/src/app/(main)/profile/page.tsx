@@ -22,7 +22,7 @@ import { useState } from "react";
 
 interface Me {
   fullName: string;
-  email: string;
+  username: string;
   avatarKey?: string;
 }
 
@@ -89,7 +89,7 @@ export default function ProfilePage() {
           )}
         </div>
         <p className="font-semibold text-slate-900">{me?.fullName || "..."}</p>
-        <p className="text-slate-400 text-sm">{me?.email || ""}</p>
+        <p className="text-slate-400 text-sm">{me?.username ? `@${me.username}` : ""}</p>
       </div>
 
       <PushToggle />
