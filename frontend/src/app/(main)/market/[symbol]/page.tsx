@@ -6,6 +6,7 @@ import { apiClient } from "@/lib/apiClient";
 import { useLiveTickers } from "@/hooks/useLiveTickers";
 import { fmtPrice, fmtPct, fmtUsd, fmtCompact, baseAsset } from "@/lib/format";
 import { Page, Button, Skeleton, CoinIcon, Icon } from "@/components/ui";
+import ChartPanel from "@/components/trade/ChartPanel";
 
 interface CoinPrice {
   coin: string;
@@ -29,9 +30,6 @@ export default function CoinDetailPage() {
   const price = live?.price ?? coinData?.price ?? null;
   const change = live?.change24h ?? coinData?.change24h ?? null;
   const isUp = (change || 0) >= 0;
-
-  // The TradingView widget needs a format like "BINANCE:BTCUSDT"
-  const widgetUrl = `https://s.tradingview.com/widgetembed/?symbol=BINANCE:${symbol}&interval=15&theme=light&style=1&locale=en&hide_top_toolbar=0&hide_legend=0&save_image=0`;
 
   return (
     <Page title={`${baseAsset(symbol)}/USDT`} backHref="/market">
@@ -64,10 +62,10 @@ export default function CoinDetailPage() {
         </div>
       )}
 
-      <div className="rounded-card overflow-hidden border border-line mb-2 bg-white">
-        <iframe src={widgetUrl} className="w-full block" style={{ height: 420, border: "none" }} title={`${symbol} chart`} />
+      {/* Same chart as the Trade page: timeframes, live candlesticks and the order book */}
+      <div className="rounded-card overflow-hidden border border-line mb-5 bg-white">
+        <ChartPanel symbol={symbol} orderBookClassName="px-3 pb-3" />
       </div>
-      <p className="text-[11px] text-ink-3 text-center mb-5">Chart data provided by TradingView</p>
 
       <Button onClick={() => router.push(`/trade?symbol=${symbol}`)}>
         <Icon name="trade" size={18} /> Go to trade

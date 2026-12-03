@@ -7,7 +7,7 @@ import { apiClient } from "@/lib/apiClient";
 import { apiErrorMessage } from "@/lib/apiError";
 import { useLiveTickers } from "@/hooks/useLiveTickers";
 import { fmtPrice, fmtPct, fmtUsd, fmtDateTime, baseAsset } from "@/lib/format";
-import CandlestickChart, { TIMEFRAMES } from "@/components/trade/CandlestickChart";
+import ChartPanel from "@/components/trade/ChartPanel";
 import OrderBook from "@/components/trade/OrderBook";
 import {
   Icon,
@@ -78,8 +78,6 @@ const formatLeft = (ms: number) => {
 
 // ─── Full-screen chart ───────────────────────────────────
 function FullscreenChart({ symbol, onClose }: { symbol: string; onClose: () => void }) {
-  const [timeframe, setTimeframe] = useState("15m");
-
   return (
     <div className="fixed inset-0 z-[60] flex justify-center bg-black/40">
       <div className="w-full max-w-[480px] bg-white flex flex-col animate-fade-in">
@@ -89,25 +87,8 @@ function FullscreenChart({ symbol, onClose }: { symbol: string; onClose: () => v
           </button>
           <h2 className="text-[17px] font-semibold text-ink">{baseAsset(symbol)}/USDT</h2>
         </div>
-        <div className="flex gap-1 px-3 py-2 shrink-0">
-          {TIMEFRAMES.map((tf) => (
-            <button
-              key={tf.interval}
-              type="button"
-              onClick={() => setTimeframe(tf.interval)}
-              className={`h-7 px-3 rounded-full text-[12px] font-medium ${
-                timeframe === tf.interval ? "bg-primary-tint text-primary" : "text-ink-2"
-              }`}
-            >
-              {tf.label}
-            </button>
-          ))}
-        </div>
-        <div className="shrink-0">
-          <CandlestickChart symbol={symbol} timeframe={timeframe} height={300} />
-        </div>
-        <div className="flex-1 overflow-y-auto p-4">
-          <OrderBook symbol={symbol} />
+        <div className="flex-1 overflow-y-auto">
+          <ChartPanel symbol={symbol} orderBookClassName="p-4" />
         </div>
       </div>
     </div>
