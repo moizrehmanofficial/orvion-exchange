@@ -6,6 +6,7 @@ import { HttpError } from "../utils/httpError";
 import { emitToUser } from "../services/socket.service";
 import { AVATARS, getAvatar } from "../constants/avatars";
 import { AuthRequest } from "../middleware/auth.middleware";
+import { addMoneyStage, PIPELINE } from "../utils/moneyUpdate";
 
 export const getAvatars = async (req: AuthRequest, res: Response) => {
   const user = await User.findById(req.userId).select("avatarKey ownedAvatars").lean();
@@ -51,12 +52,16 @@ export const purchaseAvatar = async (req: AuthRequest, res: Response) => {
         fundingBalance: { $gte: item.price },
         ownedAvatars: { $ne: item.key },
       },
-      {
-        $inc: { fundingBalance: -item.price },
-        $addToSet: { ownedAvatars: item.key },
-        $set: { avatarKey: item.key },
-      },
-      { returnDocument: "after", session }
+      [
+        addMoneyStage("fundingBalance", -item.price),
+        {
+          $set: {
+            ownedAvatars: { $setUnion: [{ $ifNull: ["$ownedAvatars", []] }, [item.key]] },
+            avatarKey: item.key,
+          },
+        },
+      ],
+      { returnDocument: "after", session, ...PIPELINE }
     ).select("fundingBalance tradingBalance pendingVolumeRemaining");
 
     if (!updated) {

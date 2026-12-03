@@ -45,13 +45,14 @@ import { getDashboardStats, getCashflow, bumpDashboard } from "../controllers/ad
 
 import { getAllBannersAdmin, uploadBanner, toggleBannerActive, deleteBanner } from "../controllers/admin/banner.controller";
 import multer from "multer";
+import { HttpError } from "../utils/httpError";
 
 const uploadBannerImage = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 4 * 1024 * 1024 },
   fileFilter: (_req: any, file: any, cb: any) => {
     if (["image/jpeg", "image/png", "image/webp"].includes(file.mimetype)) cb(null, true);
-    else cb(new Error("Only JPEG, PNG, or WEBP images are allowed"));
+    else cb(new HttpError(400, "Only JPEG, PNG, or WEBP images are allowed"));
   },
 });
 

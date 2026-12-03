@@ -12,6 +12,7 @@ import { emitToUser } from "../services/socket.service";
 import { captureError } from "../config/sentry";
 import { checkTotpCode } from "../utils/totp";
 import { decryptSecret } from "../utils/secretBox";
+import { addMoneyStage, PIPELINE } from "../utils/moneyUpdate";
 import { AuthRequest } from "../middleware/auth.middleware";
 
 const MAX_FUNDING_PASSWORD_ATTEMPTS = 5;
@@ -107,8 +108,8 @@ export const submitWithdrawal = async (req: AuthRequest, res: Response) => {
     // Atomic: no update at all if the balance is too low or the user got banned
     const updated = await User.findOneAndUpdate(
       { _id: req.userId, isBanned: false, fundingBalance: { $gte: amount } },
-      { $inc: { fundingBalance: -amount } },
-      { returnDocument: "after", session }
+      [addMoneyStage("fundingBalance", -amount)],
+      { returnDocument: "after", session, ...PIPELINE }
     ).select("fundingBalance tradingBalance pendingVolumeRemaining");
 
     if (!updated) throw new HttpError(400, "Insufficient funding balance");

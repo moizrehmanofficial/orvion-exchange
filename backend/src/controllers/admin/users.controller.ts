@@ -12,6 +12,7 @@ import { AuthRequest } from "../../middleware/auth.middleware";
 import { bumpAncestorReferralCounts } from "../../utils/levels";
 import { LevelAchievement } from "../../models/levelAchievement.model";
 import { WebPushSubscription } from "../../models/webPushSubscription.model";
+import { addMoneyStage, PIPELINE } from "../../utils/moneyUpdate";
 
 const USERNAME_REGEX = /^[a-z0-9]{3,20}$/;
 const VERIFICATION_STATES = ["none", "pending", "approved", "rejected"];
@@ -168,7 +169,10 @@ export const adjustBalance = async (req: AuthRequest, res: Response) => {
   const filter: any = { _id: id };
   if (amount < 0) filter[field] = { $gte: -amount };
 
-  const updated = await User.findOneAndUpdate(filter, { $inc: { [field]: amount } }, { returnDocument: "after" }).select(
+  const updated = await User.findOneAndUpdate(filter, [addMoneyStage(field, amount)], {
+    returnDocument: "after",
+    ...PIPELINE,
+  }).select(
     "fundingBalance tradingBalance pendingVolumeRemaining"
   );
 

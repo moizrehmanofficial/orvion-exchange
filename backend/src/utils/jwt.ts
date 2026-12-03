@@ -1,11 +1,14 @@
+import crypto from "crypto";
 import jwt from "jsonwebtoken";
 
 export const generateAccessToken = (userId: string) => {
   return jwt.sign({ userId }, process.env.JWT_ACCESS_SECRET!, { expiresIn: "15m" });
 };
 
+// jwtid makes every refresh token unique. Without it, two logins in the same second
+// produced the exact same token, so the older device was never logged out.
 export const generateRefreshToken = (userId: string) => {
-  return jwt.sign({ userId }, process.env.JWT_REFRESH_SECRET!, { expiresIn: "30d" });
+  return jwt.sign({ userId }, process.env.JWT_REFRESH_SECRET!, { expiresIn: "30d", jwtid: crypto.randomUUID() });
 };
 
 export const verifyAccessToken = (token: string) => {

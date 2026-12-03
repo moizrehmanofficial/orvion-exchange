@@ -10,7 +10,9 @@
     "seed:admin:prod": "node dist/scripts/seedAdmin.js",
     "test": "jest",
     "backfill:uid": "tsx src/scripts/backfillUid.ts",
-    "backfill:levels": "tsx src/scripts/backfillLevelAchievements.ts"
+    "backfill:levels": "tsx src/scripts/backfillLevelAchievements.ts",
+    "fix:balances": "tsx src/scripts/roundBalances.ts",
+    "fix:balances:prod": "node dist/scripts/roundBalances.js"
   },
   "keywords": [],
   "author": "",

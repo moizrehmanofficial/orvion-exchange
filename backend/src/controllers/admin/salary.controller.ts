@@ -6,6 +6,7 @@ import { runInTransaction } from "../../utils/dbTransaction";
 import { logAdminAction } from "../../utils/logAdminAction";
 import { notify } from "../../utils/notify";
 import { isValidAmount } from "../../utils/validation";
+import { roundMoney } from "../../utils/feeCalculations";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
 const MAX_BATCH_SIZE = 500;
@@ -27,7 +28,7 @@ export const sendSalary = async (req: AuthRequest, res: Response) => {
     const users = await User.find({ _id: { $in: userIds } }).session(session);
 
     for (const user of users) {
-      user.fundingBalance = (user.fundingBalance || 0) + amount;
+      user.fundingBalance = roundMoney((user.fundingBalance || 0) + amount);
       await user.save({ session });
     }
 
@@ -38,7 +39,7 @@ export const sendSalary = async (req: AuthRequest, res: Response) => {
         {
           amount,
           recipients: recipientList,
-          totalPaid: amount * users.length,
+          totalPaid: roundMoney(amount * users.length),
           note: note || "",
           sentBy: req.userId,
         },

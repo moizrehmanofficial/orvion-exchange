@@ -27,7 +27,7 @@ const make = (
   windowMs: number,
   max: number,
   message: string,
-  opts: { byIdentity?: boolean; skipSuccessfulRequests?: boolean; failOpen?: boolean } = {}
+  opts: { byIdentity?: boolean; skipSuccessfulRequests?: boolean; skipFailedRequests?: boolean; failOpen?: boolean } = {}
 ) =>
   rateLimit({
     windowMs,
@@ -35,6 +35,7 @@ const make = (
     standardHeaders: true,
     legacyHeaders: false,
     skipSuccessfulRequests: opts.skipSuccessfulRequests ?? false,
+    skipFailedRequests: opts.skipFailedRequests ?? false,
     // When true, a Redis problem lets the request through instead of returning an error
     passOnStoreError: opts.failOpen ?? false,
     store: createRedisStore(prefix),
@@ -62,9 +63,15 @@ export const authLimiter = [
 
 // Sending an OTP: 3 per 5 min per email (nobody can email-bomb someone),
 // and 30 per 5 min per network (one IP cannot spray thousands of different emails).
+// Only requests that actually sent an email count: a typo in an address (400) uses no quota.
 export const otpLimiter = [
-  make("rl:otp-ip:", 5 * 60_000, 30, "Too many OTP requests from this network, please wait a few minutes"),
-  make("rl:otp-id:", 5 * 60_000, 3, "Too many OTP requests, please wait a few minutes", { byIdentity: true }),
+  make("rl:otp-ip:", 5 * 60_000, 30, "Too many OTP requests from this network, please wait a few minutes", {
+    skipFailedRequests: true,
+  }),
+  make("rl:otp-id:", 5 * 60_000, 3, "Too many OTP requests, please wait a few minutes", {
+    byIdentity: true,
+    skipFailedRequests: true,
+  }),
 ];
 
 // 2FA codes have 6 digits, so each user gets only 8 wrong guesses per 10 minutes

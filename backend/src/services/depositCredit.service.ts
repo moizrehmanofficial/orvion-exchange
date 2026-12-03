@@ -3,7 +3,7 @@ import { User } from "../models/user.model";
 import { runInTransaction } from "../utils/dbTransaction";
 import { notify } from "../utils/notify";
 import { emitToUser } from "./socket.service";
-import { calculateReferralBonus, MIN_DEPOSIT } from "../utils/feeCalculations";
+import { calculateReferralBonus, MIN_DEPOSIT, roundMoney } from "../utils/feeCalculations";
 import { bumpAncestorReferralCounts } from "../utils/levels";
 import { HttpError } from "../utils/httpError";
 
@@ -59,7 +59,7 @@ export const creditDeposit = async (txnId: string, options: CreditOptions = {}):
     txn.note = `${txn.note} | Credited`;
     await txn.save({ session });
 
-    user.fundingBalance = (user.fundingBalance || 0) + creditAmount;
+    user.fundingBalance = roundMoney((user.fundingBalance || 0) + creditAmount);
     wasFirstDeposit = false;
 
     // 5% bonus on the first qualifying deposit (minimum $50), whatever the amount
@@ -68,7 +68,7 @@ export const creditDeposit = async (txnId: string, options: CreditOptions = {}):
       user.firstDepositBonusGiven = true;
 
       const bonus = round2(calculateReferralBonus(creditAmount));
-      user.fundingBalance += bonus;
+      user.fundingBalance = roundMoney(user.fundingBalance + bonus);
       await Transaction.create(
         [{ userId: user._id, type: "deposit", amount: bonus, fee: 0, netAmount: bonus, status: "completed", toWallet: "funding", note: "Welcome bonus - first deposit" }],
         { session }
@@ -77,7 +77,7 @@ export const creditDeposit = async (txnId: string, options: CreditOptions = {}):
       if (user.referredBy) {
         const referrer = await User.findById(user.referredBy).session(session);
         if (referrer) {
-          referrer.fundingBalance = (referrer.fundingBalance || 0) + bonus;
+          referrer.fundingBalance = roundMoney((referrer.fundingBalance || 0) + bonus);
           await referrer.save({ session });
           await Transaction.create(
             [{ userId: referrer._id, type: "deposit", amount: bonus, fee: 0, netAmount: bonus, status: "completed", toWallet: "funding", note: `Referral bonus - ${user.fullName}'s first deposit` }],

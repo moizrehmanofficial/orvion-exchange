@@ -7,6 +7,7 @@ import { notify } from "../../utils/notify";
 import { emitToUser } from "../../services/socket.service";
 import { prefixRegex, containsRegex, toSearchText } from "../../utils/searchHelpers";
 import { HttpError } from "../../utils/httpError";
+import { addMoneyStage, PIPELINE } from "../../utils/moneyUpdate";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
 const buildUserFilter = async (value: unknown) => {
@@ -112,8 +113,8 @@ export const rejectWithdrawal = async (req: AuthRequest, res: Response) => {
     // $inc is atomic: no other balance update is lost alongside the refund
     const user = await User.findByIdAndUpdate(
       txn.userId,
-      { $inc: { fundingBalance: txn.amount } },
-      { returnDocument: "after", session }
+      [addMoneyStage("fundingBalance", txn.amount)],
+      { returnDocument: "after", session, ...PIPELINE }
     ).select("fundingBalance tradingBalance pendingVolumeRemaining");
     if (!user) throw new HttpError(404, "User not found");
 

@@ -101,7 +101,9 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
 };
 
 // Daily deposits and withdrawals (UTC days).
-// Main Admin sees the real numbers, Managers see deposits after the 10% company fee.
+// Main Admin sees the real numbers. Managers see the same formula as their Revenue card:
+// amount received (after the gateway fee) minus 10% of the full deposit amount.
+// Example: $100 deposit, $0.50 gateway fee -> $100 - $10 - $0.50 = $89.50.
 export const getCashflow = async (req: AuthRequest, res: Response) => {
   const mainAdmin = await isMainAdmin(req.userId!);
   const asked = Number(req.query.range);
@@ -130,6 +132,12 @@ export const getCashflow = async (req: AuthRequest, res: Response) => {
       $group: {
         _id: { $dateToString: { format: "%Y-%m-%d", date: "$updatedAt" } },
         total: { $sum: { $ifNull: ["$outcomeAmount", "$amount"] } },
+        gross: { $sum: "$amount" },
+      },
+    },
+  ]);
+
+  // netAmount        total: { $sum: { $ifNull: ["$outcomeAmount", "$amount"] } },
       },
     },
   ]);
@@ -146,7 +154,9 @@ export const getCashflow = async (req: AuthRequest, res: Response) => {
   ]);
 
   const [dep, wd] = await Promise.all([depositDaily, withdrawalDaily]);
-  const dMap = new Map<string, number>(dep.map((x: any) => [x._id, x.total]));
+  const dMap = new Map<string, { total: number; gross: number }>(
+    dep.map((x: any) => [x._id, { total: x.total, gross: x.gross }])
+  );
   const wMap = new Map<string, number>(wd.map((x: any) => [x._id, x.total]));
 
   const labels: string[] = [];
@@ -157,8 +167,8 @@ export const getCashflow = async (req: AuthRequest, res: Response) => {
     d.setUTCDate(since.getUTCDate() + i);
     const k = d.toISOString().slice(0, 10);
     labels.push(k);
-    const amount = dMap.get(k) || 0;
-    deposits.push(round2(mainAdmin ? amount : amount * (1 - COMPANY_FEE_PERCENT)));
+    const day = dMap.get(k) || { total: 0, gross: 0 };
+    deposits.push(round2(mainAdmin ? day.total : Math.max(0, day.total - day.gross * COMPANY_FEE_PERCENT)));
     withdrawals.push(round2(wMap.get(k) || 0));
   }
 

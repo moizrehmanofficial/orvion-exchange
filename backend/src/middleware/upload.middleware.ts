@@ -1,11 +1,13 @@
 import multer from "multer";
+import { HttpError } from "../utils/httpError";
 
 const storage = multer.memoryStorage();
 
 const imageFilter = (req: any, file: any, cb: (error: Error | null, acceptFile?: boolean) => void) => {
   const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
   if (allowedTypes.includes(file.mimetype)) cb(null, true);
-  else cb(new Error("Only JPEG, PNG, or WEBP images are allowed"));
+  // HttpError (400) so the user sees this message instead of a generic 500
+  else cb(new HttpError(400, "Only JPEG, PNG, or WEBP images are allowed"));
 };
 
 // Basic verification has no file upload: only text fields, so no multer middleware on that route
