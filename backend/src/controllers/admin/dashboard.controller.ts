@@ -41,7 +41,8 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
   if (cached) return res.json(JSON.parse(cached));
 
   const today = startOfTodayUTC();
-  const userFilter: any = mainAdmin ? {} : { role: { $ne: "main_admin" } };
+  // Managers count regular users only (same list they see on the Users page)
+  const userFilter: any = mainAdmin ? {} : { role: "user" };
   // Withdrawn amounts follow the Revenue reset too: only approvals after it count
   const resetAt = await getResetAt();
 

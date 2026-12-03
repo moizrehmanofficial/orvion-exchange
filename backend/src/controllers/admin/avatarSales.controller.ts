@@ -20,10 +20,10 @@ export const getAvatarSales = async (req: AuthRequest, res: Response) => {
   const mainAdmin = await isMainAdmin(req.userId!);
   const resetAt = await getAvatarResetAt();
 
-  // Managers never see the Main Admin's purchases (app-wide rule)
+  // Managers never see purchases by admin accounts, neither the Main Admin nor other Managers (app-wide rule)
   let excluded: any[] = [];
   if (!mainAdmin) {
-    excluded = (await User.find({ role: "main_admin" }).select("_id")).map((u) => u._id);
+    excluded = (await User.find({ role: { $in: ["main_admin", "sub_admin"] } }).select("_id")).map((u) => u._id);
   }
 
   // History list: the full history, not affected by a reset

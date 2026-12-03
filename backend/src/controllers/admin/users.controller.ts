@@ -24,7 +24,8 @@ export const getUsers = async (req: AuthRequest, res: Response) => {
   const mainAdmin = await isMainAdmin(req.userId!);
 
   const filter: any = {};
-  if (!mainAdmin) filter.role = { $ne: "main_admin" };
+  // Managers only see regular users: no Main Admin and no other Manager accounts
+  if (!mainAdmin) filter.role = "user";
 
   if (search) {
     const term = toSearchText(search);

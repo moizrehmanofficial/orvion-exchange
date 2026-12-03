@@ -6,11 +6,11 @@ import { isMainAdmin } from "../../middleware/permissions.middleware";
 import { LEVELS } from "../../constants/levels";
 import { AuthRequest } from "../../middleware/auth.middleware";
 
-// Sub Admins never see Main Admin accounts (the same rule applies across the app)
+// Managers never see admin accounts, neither the Main Admin nor other Managers (app-wide rule)
 const getExcludedUserIds = async (mainAdmin: boolean) => {
   if (mainAdmin) return [];
-  const mains = await User.find({ role: "main_admin" }).select("_id");
-  return mains.map((u) => u._id);
+  const admins = await User.find({ role: { $in: ["main_admin", "sub_admin"] } }).select("_id");
+  return admins.map((u) => u._id);
 };
 
 export const getLevelCounts = async (req: AuthRequest, res: Response) => {
