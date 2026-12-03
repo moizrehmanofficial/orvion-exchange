@@ -2,6 +2,7 @@ import { Transaction } from "../models/transaction.model";
 import { User } from "../models/user.model";
 import { runInTransaction } from "../utils/dbTransaction";
 import { notify } from "../utils/notify";
+import { notifyAdmins } from "../utils/notifyAdmins";
 import { emitToUser } from "./socket.service";
 import { calculateReferralBonus, MIN_DEPOSIT, roundMoney } from "../utils/feeCalculations";
 import { bumpAncestorReferralCounts } from "../utils/levels";
@@ -33,10 +34,13 @@ export const creditDeposit = async (txnId: string, options: CreditOptions = {}):
   let userId = "";
   let wasFirstDeposit = false;
   let referrerNotice: { id: any; amount: number; name: string } | null = null;
+  let welcomeBonus = 0;
+  let userName = "";
 
   await runInTransaction(async (session) => {
     credited = false;
     referrerNotice = null;
+    welcomeBonus = 0;
 
     const txn = await Transaction.findById(txnId).session(session);
     if (!txn || isFinalized(txn)) return;
@@ -68,6 +72,7 @@ export const creditDeposit = async (txnId: string, options: CreditOptions = {}):
       user.firstDepositBonusGiven = true;
 
       const bonus = round2(calculateReferralBonus(creditAmount));
+      welcomeBonus = bonus;
       user.fundingBalance = roundMoney(user.fundingBalance + bonus);
       await Transaction.create(
         [{ userId: user._id, type: "deposit", amount: bonus, fee: 0, netAmount: bonus, status: "completed", toWallet: "funding", note: "Welcome bonus - first deposit" }],
@@ -76,7 +81,8 @@ export const creditDeposit = async (txnId: string, options: CreditOptions = {}):
 
       if (user.referredBy) {
         const referrer = await User.findById(user.referredBy).session(session);
-        if (referrer) {
+        // Admin accounts are outside the referral program: no referral bonus for them
+        if (referrer && referrer.role === "user") {
           referrer.fundingBalance = roundMoney((referrer.fundingBalance || 0) + bonus);
           await referrer.save({ session });
           await Transaction.create(
@@ -92,6 +98,7 @@ export const creditDeposit = async (txnId: string, options: CreditOptions = {}):
     credited = true;
     creditedAmount = creditAmount;
     userId = user._id.toString();
+    userName = user.fullName;
   });
 
   if (!credited) return false;
@@ -120,5 +127,26 @@ export const creditDeposit = async (txnId: string, options: CreditOptions = {}):
       : `Your deposit of $${creditedAmount.toFixed(2)} has been credited`,
     "deposit"
   );
+
+  if (welcomeBonus > 0) {
+    await notify(
+      userId,
+      "Welcome Bonus",
+      `You received a $${welcomeBonus.toFixed(2)} welcome bonus on your first deposit`,
+      "deposit"
+    );
+  }
+
+  // Main Admin only: managers never see deposit amounts. Skipped when an admin approved an
+  // underpaid deposit by hand, because the admin already knows about that one.
+  if ((options.resolution ?? "auto") === "auto") {
+    await notifyAdmins(
+      "New Deposit",
+      `${userName} deposited $${creditedAmount.toFixed(2)}`,
+      "deposit",
+      "/admin/deposits",
+      { mainAdminOnly: true }
+    ).catch((err) => console.error("New deposit admin notification failed:", err));
+  }
   return true;
 };

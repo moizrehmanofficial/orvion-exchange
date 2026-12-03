@@ -16,6 +16,15 @@ export const bumpAncestorReferralCounts = async (startUserId: any, delta: 1 | -1
     if (visited.has(nextId)) break; // avoid an infinite loop on corrupt data
     visited.add(nextId);
 
+    // Admin accounts are outside the referral program (for example a user later made a Manager):
+    // their count and level never change and nobody is notified, but the chain above them still counts
+    const node = await User.findById(nextId).select("role referredBy");
+    if (!node) break;
+    if (node.role !== "user") {
+      nextId = node.referredBy?.toString();
+      continue;
+    }
+
     // Atomic $inc: even two simultaneous deposits never lose a count
     const ancestor = await User.findByIdAndUpdate(
       nextId,

@@ -77,7 +77,8 @@ export const verifyAndRegister = async (req: Request, res: Response) => {
 
   let referredBy: string | undefined;
   if (referralCode) {
-    const referrer = await User.findOne({ referralCode: referralCode.toUpperCase() });
+    // Only regular users can refer: an admin account's code is ignored like an unknown code
+    const referrer = await User.findOne({ referralCode: referralCode.toUpperCase(), role: "user" });
     if (referrer) {
       referredBy = referrer._id.toString();
     }
