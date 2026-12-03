@@ -24,7 +24,11 @@ export const getRevenue = async (req: AuthRequest, res: Response) => {
   });
 
   const totalDepositVolume = deposits.reduce((sum, d) => sum + d.amount, 0);
-  const totalReceived = deposits.reduce((sum, d) => sum + (d.outcomeAmount ?? d.amount), 0);
+  // Received = what NOWPayments paid out + any rest the admin received straight to the company wallet
+  const totalReceived = deposits.reduce(
+    (sum, d) => sum + (d.outcomeAmount ?? d.amount) + (d.receivedOutsideGateway ?? 0),
+    0
+  );
   const realGatewayCost = totalDepositVolume - totalReceived;
 
   if (mainAdmin) {
@@ -38,8 +42,9 @@ export const getRevenue = async (req: AuthRequest, res: Response) => {
   res.json({ view: "net", totalRevenue: netRevenue, gatewayFee: disguisedGatewayFee, resetAt });
 };
 
-// Main Admin only. Old deposits stay in the database unchanged (nothing is deleted);
-// only deposits AFTER this date count toward revenue. Both the Main Admin and
+// Main Admin only. Old deposits and withdrawals stay in the database unchanged (nothing is deleted);
+// only deposits AFTER this date count toward revenue, and only withdrawals approved after it
+// count on the dashboard (withdrawn today and the cash flow chart). Both the Main Admin and
 // Sub Admin views are calculated from this one reset point, so one reset affects
 // both.
 export const resetRevenue = async (req: AuthRequest, res: Response) => {

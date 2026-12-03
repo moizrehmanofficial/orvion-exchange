@@ -67,7 +67,7 @@ function ReviewCard({ d }: { d: Deposit }) {
   const handleFull = () => {
     if (
       confirm(
-        `Credit the full $${d.amount.toFixed(2)} even though only ${received} USDT was received? The shortfall will be absorbed by the platform.`
+        `Only ${received} of ${d.payAmount ?? "?"} USDT came through NOWPayments.\n\nApprove in full ONLY if the remaining amount has reached the company wallet. The user gets $${d.amount.toFixed(2)}, and the remaining amount is counted in revenue as received outside NOWPayments.`
       )
     ) {
       approve.mutate({ mode: "full" });

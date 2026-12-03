@@ -27,6 +27,10 @@ const startOfTodayUTC = () => {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const money = (agg: any[]) => round2(agg[0]?.total || 0);
 
+// Amount the company received for a deposit: NOWPayments payout + any rest paid straight
+// to the company wallet (underpaid deposits approved in full). Same as the Revenue page.
+const RECEIVED = { $add: [{ $ifNull: ["$outcomeAmount", "$amount"] }, { $ifNull: ["$receivedOutsideGateway", 0] }] };
+
 const getResetAt = async () => (await RevenueSettings.findOne())?.resetAt || new Date(0);
 
 export const getDashboardStats = async (req: AuthRequest, res: Response) => {
@@ -38,6 +42,8 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
 
   const today = startOfTodayUTC();
   const userFilter: any = mainAdmin ? {} : { role: { $ne: "main_admin" } };
+  // Withdrawn amounts follow the Revenue reset too: only approvals after it count
+  const resetAt = await getResetAt();
 
   const [totalUsers, newUsersToday, pendingWithdrawals, processedToday, withdrawnAgg, pendingKyc, kycReviewedToday] =
     await Promise.all([
@@ -47,7 +53,7 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
       Transaction.countDocuments({ type: "withdrawal", status: { $in: ["approved", "rejected"] }, updatedAt: { $gte: today } }),
       // netAmount = what was actually sent to the user (after the fee)
       Transaction.aggregate([
-        { $match: { type: "withdrawal", status: "approved", updatedAt: { $gte: today } } },
+        { $match: { type: "withdrawal", status: "approved", updatedAt: { $gte: today, $gt: resetAt } } },
         { $group: { _id: null, total: { $sum: { $ifNull: ["$netAmount", "$amount"] } } } },
       ]),
       User.countDocuments({ advanceVerificationStatus: "pending" }),
@@ -65,7 +71,6 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
 
   // Deposit data is for the Main Admin only (app-wide rule)
   if (mainAdmin) {
-    const resetAt = await getResetAt();
     const [byStatus, receivedAgg, underpaid] = await Promise.all([
       // Ring: how many of today's deposits were confirmed
       Transaction.aggregate([
@@ -83,7 +88,7 @@ export const getDashboardStats = async (req: AuthRequest, res: Response) => {
             updatedAt: { $gte: today },
           },
         },
-        { $group: { _id: null, total: { $sum: { $ifNull: ["$outcomeAmount", "$amount"] } } } },
+        { $group: { _id: null, total: { $sum: RECEIVED } } },
       ]),
       Transaction.countDocuments({ type: "deposit", status: "underpaid" }),
     ]);
@@ -131,20 +136,16 @@ export const getCashflow = async (req: AuthRequest, res: Response) => {
     {
       $group: {
         _id: { $dateToString: { format: "%Y-%m-%d", date: "$updatedAt" } },
-        total: { $sum: { $ifNull: ["$outcomeAmount", "$amount"] } },
+        total: { $sum: RECEIVED },
         gross: { $sum: "$amount" },
       },
     },
   ]);
 
-  // netAmount        total: { $sum: { $ifNull: ["$outcomeAmount", "$amount"] } },
-      },
-    },
-  ]);
-
-  // netAmount = what was actually sent to the user (after the fee)
+  // netAmount = what was actually sent to the user (after the fee).
+  // Like deposits, only withdrawals approved after the last Revenue reset count.
   const withdrawalDaily = Transaction.aggregate([
-    { $match: { type: "withdrawal", status: "approved", updatedAt: { $gte: since } } },
+    { $match: { type: "withdrawal", status: "approved", updatedAt: { $gte: since, $gt: resetAt } } },
     {
       $group: {
         _id: { $dateToString: { format: "%Y-%m-%d", date: "$updatedAt" } },

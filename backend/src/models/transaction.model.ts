@@ -19,6 +19,8 @@ export interface ITransaction extends Document {
   payAmount?: number;
   actuallyPaid?: number;
   outcomeAmount?: number;
+  // Underpaid deposit approved in full: the rest was paid straight to the company wallet
+  receivedOutsideGateway?: number;
   network?: string;
   currency?: string;
   estimatedNetworkFee?: number;
@@ -56,6 +58,7 @@ const transactionSchema = new Schema<ITransaction>(
     payAmount: { type: Number },
     actuallyPaid: { type: Number },
     outcomeAmount: { type: Number },
+    receivedOutsideGateway: { type: Number },
     network: { type: String },
     currency: { type: String },
     estimatedNetworkFee: { type: Number },

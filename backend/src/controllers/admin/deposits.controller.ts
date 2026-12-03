@@ -74,12 +74,24 @@ export const approveUnderpaidDeposit = async (req: AuthRequest, res: Response) =
 
   if (!credited) return res.status(409).json({ message: "This deposit was already processed" });
 
+  // Full approval means the admin received the missing part outside NOWPayments (straight to the
+  // company wallet). Record it, so revenue counts it as received instead of as a gateway cost.
+  // Counted as the same share of the deposit amount that was missing (payAmount also includes
+  // the network fee estimate, which is not owed on money sent straight to the company wallet).
+  // Example: $100 deposit, 101 USDT to pay, 50.5 USDT came through NOWPayments -> $50 outside.
+  let outside = 0;
+  if (mode === "full" && txn.payAmount && txn.payAmount > 0) {
+    const missingShare = Math.max(0, (txn.payAmount - (txn.actuallyPaid ?? 0)) / txn.payAmount);
+    outside = Math.min(requested, Math.round(requested * missingShare * 100) / 100);
+    if (outside > 0) await Transaction.updateOne({ _id: id }, { $set: { receivedOutsideGateway: outside } });
+  }
+
   await logAdminAction(
     req.userId!,
     mode === "full" ? "approve_underpaid_full" : "approve_underpaid_partial",
     "Transaction",
     id,
-    `Requested $${requested}, credited $${creditAmount}`
+    `Requested $${requested}, credited $${creditAmount}` + (outside > 0 ? `, $${outside} received outside NOWPayments` : "")
   );
 
   res.json({ message: mode === "full" ? "Deposit approved in full" : "Deposit approved partially" });

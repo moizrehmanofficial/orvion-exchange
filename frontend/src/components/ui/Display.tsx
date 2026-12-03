@@ -344,9 +344,28 @@ const COIN_COLORS: Record<string, string> = {
   USDT: "#26A17B",
 };
 
-/** Round coin badge with the ticker initials */
+// Coins with a logo in /public/coins (cryptocurrency-icons, CC0 license)
+const COIN_LOGOS = new Set(["BTC", "ETH", "BNB", "SOL", "XRP", "ADA", "USDT"]);
+
+/** Round coin logo. Coins without a logo file get a colored badge with the ticker initials */
 export function CoinIcon({ symbol, size = 32 }: { symbol: string; size?: number }) {
   const s = symbol.replace(/USDT$/, "") || "USDT";
+
+  if (COIN_LOGOS.has(s)) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- tiny local SVG, no optimisation needed
+      <img
+        src={`/coins/${s.toLowerCase()}.svg`}
+        alt=""
+        width={size}
+        height={size}
+        className="rounded-full shrink-0"
+        style={{ width: size, height: size }}
+        aria-hidden
+      />
+    );
+  }
+
   return (
     <span
       className="rounded-full flex items-center justify-center text-white font-bold shrink-0"

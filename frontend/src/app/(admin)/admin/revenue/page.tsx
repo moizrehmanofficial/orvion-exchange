@@ -81,9 +81,10 @@ export default function AdminRevenuePage() {
             <p className="text-sm font-semibold text-amber-700 mb-1">Reset Revenue Counter</p>
             <p className="text-xs text-amber-700 mb-3">
               This does not delete or change any deposit, balance, or transaction — it only moves
-              the starting point for this calculation to right now. Both the Main Admin view and
-              every Manager&apos;s view are calculated from this same starting point, so resetting
-              it affects both at once.
+              the starting point to right now. Revenue, gateway cost and the dashboard&apos;s
+              withdrawn amounts (withdrawn today and the cash flow chart) all start again from
+              zero. Both the Main Admin view and every Manager&apos;s view use this same starting
+              point, so resetting it affects both at once.
             </p>
 
             {!confirming ? (

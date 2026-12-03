@@ -12,7 +12,16 @@ interface Level {
 const ROWS = 7;
 
 /** Live order book from Binance's public depth stream (market reference only) */
-export default function OrderBook({ symbol }: { symbol: string }) {
+export default function OrderBook({
+  symbol,
+  rows = ROWS,
+  className = "bg-card rounded-card py-3",
+}: {
+  symbol: string;
+  /** Price levels shown on each side */
+  rows?: number;
+  className?: string;
+}) {
   const [book, setBook] = useState<{ bids: Level[]; asks: Level[] } | null>(null);
   const [bookSymbol, setBookSymbol] = useState(symbol);
   const lastMid = useRef<number | null>(null);
@@ -30,8 +39,8 @@ export default function OrderBook({ symbol }: { symbol: string }) {
     let retry: ReturnType<typeof setTimeout>;
     lastMid.current = null;
 
-    const toLevels = (rows: [string, string][] = []) =>
-      rows.map(([p, q]) => ({ price: parseFloat(p), quantity: parseFloat(q) }));
+    const toLevels = (list: [string, string][] = []) =>
+      list.map(([p, q]) => ({ price: parseFloat(p), quantity: parseFloat(q) }));
 
     const connect = () => {
       ws = new WebSocket(`wss://stream.binance.com:9443/ws/${symbol.toLowerCase()}@depth20@100ms`);
@@ -60,8 +69,8 @@ export default function OrderBook({ symbol }: { symbol: string }) {
     };
   }, [symbol]);
 
-  const asks = (book?.asks || []).slice(0, ROWS).reverse();
-  const bids = (book?.bids || []).slice(0, ROWS);
+  const asks = (book?.asks || []).slice(0, rows).reverse();
+  const bids = (book?.bids || []).slice(0, rows);
   const maxQty = Math.max(1e-9, ...asks.map((a) => a.quantity), ...bids.map((b) => b.quantity));
   const mid = book?.bids?.[0]?.price;
 
@@ -77,7 +86,7 @@ export default function OrderBook({ symbol }: { symbol: string }) {
   );
 
   return (
-    <div className="bg-card rounded-card py-3">
+    <div className={className}>
       <div className="flex justify-between text-[11px] text-ink-2 px-2 mb-1">
         <span>Price (USDT)</span>
         <span>Qty ({baseAsset(symbol)})</span>
@@ -85,7 +94,7 @@ export default function OrderBook({ symbol }: { symbol: string }) {
 
       {!book ? (
         <div className="space-y-1.5 px-2 py-1">
-          {Array.from({ length: 9 }).map((_, i) => (
+          {Array.from({ length: rows * 2 + 1 }).map((_, i) => (
             <Skeleton key={i} className="h-4" />
           ))}
         </div>
